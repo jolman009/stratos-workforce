@@ -31,3 +31,6 @@ jobs:
 
       - name: Run API tests
         run: npm run test:api
+
+      - name: Run admin link tests
+        run: npm run test:admin

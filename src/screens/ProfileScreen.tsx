@@ -155,7 +155,10 @@ export function ProfileScreen({
       </section>
       <section className="pt-8 mb-12">
         <p className="text-center text-on-surface-variant text-xs mb-4 font-medium tracking-widest uppercase">
-          {apiStatus === 'online' ? 'Syncing with local API' : 'Using browser fallback storage'}
+          Shifts and clock-ins sync with your scheduling account
+        </p>
+        <p className="text-center text-on-surface-variant text-xs mb-4 font-medium">
+          Time off, alerts and settings are {apiStatus === 'online' ? 'kept by the local demo server' : 'saved on this device only'} for now
         </p>
         <button type="button" onClick={onLogout} className="w-full py-5 bg-tertiary text-white rounded-xl font-bold text-lg flex items-center justify-center gap-3 shadow-lg shadow-tertiary/20 hover:bg-tertiary-container transition-all duration-300 active:scale-95">
           <LogOut size={20} />

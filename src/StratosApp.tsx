@@ -24,7 +24,8 @@ import { ShiftCard } from './components/ShiftCard';
 import { BalanceCard, RequestItem } from './components/TimeOff';
 import { AppSettings, ClockState, LeaveType, LoginFormState, Notification, PersistedState, Screen, Shift, TimeOffFormState, TimeOffRequest, User } from './types';
 import { BALANCE_LIMITS, BREAK_LIMIT_SECONDS, createDefaultAppState, DEFAULT_LOGIN_FORM, DEFAULT_TIME_OFF_FORM, INITIAL_CLOCK_STATE, INITIAL_SETTINGS, STORAGE_KEY } from './appState';
-import { fetchPersistedStateFromApi, patchNotificationUnread, patchSessionAuth, patchSettings, patchUserProfile, postClockEvent, postShiftSwapDraft, postTimeOffRequest } from './api/client';
+import { fetchPersistedStateFromApi, patchNotificationUnread, patchSettings, patchUserProfile, postShiftSwapDraft, postTimeOffRequest } from './api/client';
+import { ADMIN_URL, fetchClock, fetchMe, fetchPunchHistory, fetchUpcomingShifts, getSupabase, punch, signIn, signOut, toClockState, toUser, type Me, type PunchType } from './api/admin';
 import { useOptimisticMutation } from './hooks/useOptimisticMutation';
 import { AlertsScreen } from './screens/AlertsScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
@@ -139,32 +140,34 @@ export default function StratosApp() {
   const [currentScreen, setCurrentScreen] = useState<Screen>(() => getScreenFromHash());
   const [apiStatus, setApiStatus] = useState<'connecting' | 'online' | 'offline'>('connecting');
   const [hasLoadedRemote, setHasLoadedRemote] = useState(false);
-  const [isAuthenticated, setIsAuthenticated] = useState(initialState.isAuthenticated);
+  // Signed in = a Supabase session for a worker account in the admin dashboard (checked on load).
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [me, setMe] = useState<Me | null>(null);
+  const [isClockBusy, setIsClockBusy] = useState(false);
   const [user, setUser] = useState<User>(initialState.user);
-  const [shifts, setShifts] = useState<Shift[]>(initialState.shifts);
-  const [upcomingShifts, setUpcomingShifts] = useState<Shift[]>(initialState.upcomingShifts);
+  // Shifts and clock state come from the admin dashboard's API, never from browser storage.
+  const [shifts, setShifts] = useState<Shift[]>([]);
+  const [upcomingShifts, setUpcomingShifts] = useState<Shift[]>([]);
   const [timeOffRequests, setTimeOffRequests] = useState<TimeOffRequest[]>(initialState.timeOffRequests);
   const [notifications, setNotifications] = useState<Notification[]>(initialState.notifications);
   const [settings, setSettings] = useState<AppSettings>(initialState.settings);
-  const [clockState, setClockState] = useState<ClockState>(initialState.clockState);
+  const [clockState, setClockState] = useState<ClockState>(INITIAL_CLOCK_STATE);
   const [lastSubmittedRequestId, setLastSubmittedRequestId] = useState<string | null>(initialState.lastSubmittedRequestId);
   const [loginForm, setLoginForm] = useState<LoginFormState>(DEFAULT_LOGIN_FORM);
   const [loginError, setLoginError] = useState('');
+  const [isSigningIn, setIsSigningIn] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [editForm, setEditForm] = useState({ name: initialState.user.name, phone: initialState.user.phone });
   const [requestForm, setRequestForm] = useState<TimeOffFormState>(DEFAULT_TIME_OFF_FORM);
   const [requestError, setRequestError] = useState('');
   const [now, setNow] = useState(Date.now());
 
+  // The local demo API still keeps time off, alerts and settings. Sign-in, the worker's
+  // name, shifts and the clock come from the admin dashboard instead, so they're not applied here.
   const applyPersistedState = (state: PersistedState) => {
-    setIsAuthenticated(state.isAuthenticated);
-    setUser(state.user);
-    setShifts(state.shifts);
-    setUpcomingShifts(state.upcomingShifts);
     setTimeOffRequests(state.timeOffRequests);
     setNotifications(state.notifications);
     setSettings(state.settings);
-    setClockState(state.clockState);
     setLastSubmittedRequestId(state.lastSubmittedRequestId);
   };
   const { mutationError, setMutationError, runMutation } = useOptimisticMutation({
@@ -180,6 +183,67 @@ export default function StratosApp() {
       window.location.hash = screen;
     }
   };
+
+  const showError = (prefix: string, error: unknown) =>
+    setMutationError(`${prefix} ${error instanceof Error ? error.message : ''}`.trim());
+
+  /** Reload the clock from the server (it's the source of truth, e.g. after clocking in on another phone). */
+  const refreshClock = async () => {
+    try {
+      setClockState(toClockState(await fetchClock()));
+    } catch (error) {
+      showError('Could not load your clock status.', error);
+    }
+  };
+
+  const refreshShifts = async (tz: string) => {
+    try {
+      const [upcoming, history] = await Promise.all([fetchUpcomingShifts(tz), fetchPunchHistory(tz)]);
+      setUpcomingShifts(upcoming);
+      setShifts(history);
+    } catch (error) {
+      showError('Could not load your shifts.', error);
+    }
+  };
+
+  /** After Supabase sign-in: check this is a worker account, then load their data. */
+  const loadWorker = async () => {
+    const account = await fetchMe();
+    setMe(account);
+    setUser(toUser(account));
+    setIsAuthenticated(true);
+    await Promise.all([refreshClock(), refreshShifts(account.tz)]);
+  };
+
+  // On load: if this browser is still signed in, pick up where the worker left off.
+  useEffect(() => {
+    let isActive = true;
+    getSupabase()
+      .then(async (sb) => {
+        const { data } = await sb.auth.getSession();
+        if (data.session && isActive) await loadWorker();
+      })
+      .catch((error) => {
+        if (isActive) setLoginError(error instanceof Error ? error.message : 'Could not reach the scheduling server.');
+      });
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
+  // Keep the clock in step with the server: every minute, and when the app comes back to the front.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const sync = () => {
+      if (document.visibilityState === 'visible') void refreshClock();
+    };
+    const interval = window.setInterval(sync, 60_000);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [isAuthenticated]);
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -267,19 +331,11 @@ export default function StratosApp() {
       ? Math.min(Math.max(Math.floor((now - new Date(clockState.breakStartedAt).getTime()) / 1000), 0), BREAK_LIMIT_SECONDS)
       : 0;
   const breakTimeRemaining = clockState.isBreakActive ? Math.max(BREAK_LIMIT_SECONDS - currentBreakElapsed, 0) : BREAK_LIMIT_SECONDS;
-  const totalBreakSeconds = clockState.accumulatedBreakSeconds + currentBreakElapsed;
+  const totalBreakSeconds =
+    clockState.accumulatedBreakSeconds + (clockState.isBreakActive && clockState.breakStartedAt ? getElapsedSeconds(clockState.breakStartedAt) : 0);
 
-  useEffect(() => {
-    if (clockState.isBreakActive && breakTimeRemaining === 0) {
-      setClockState((prev) => ({
-        ...prev,
-        isBreakActive: false,
-        breakStartedAt: null,
-        lastResumedAt: new Date().toISOString(),
-        accumulatedBreakSeconds: prev.accumulatedBreakSeconds + BREAK_LIMIT_SECONDS,
-      }));
-    }
-  }, [breakTimeRemaining, clockState.isBreakActive]);
+  // A break isn't ended automatically: the timer stops at 0 and the worker taps Stop Break,
+  // so the break length the admin sees is the real one.
 
   const unreadCount = notifications.filter((notification) => notification.unread).length;
   const currentShift = upcomingShifts[0];
@@ -320,120 +376,68 @@ export default function StratosApp() {
     </div>
   ) : null;
 
-  const handleClockIn = async () => {
-    const nowDate = new Date();
-    await runMutation({
-      request: () => postClockEvent('clock-in'),
-      fallback: () =>
-        setClockState({
-          isClockedIn: true,
-          lastClockInAt: nowDate.toISOString(),
-          lastResumedAt: nowDate.toISOString(),
-          accumulatedWorkSeconds: 0,
-          isBreakActive: false,
-          breakStartedAt: null,
-          accumulatedBreakSeconds: 0,
-        }),
-      errorMessage: 'Could not clock in.',
-    });
+  /** Send one clock tap to the admin dashboard. The server records the time, not this phone. */
+  const sendPunch = async (type: PunchType, errorMessage: string) => {
+    if (isClockBusy) return;
+    setIsClockBusy(true);
+    setMutationError(null);
+    try {
+      setClockState(toClockState(await punch(type)));
+      if (type === 'CLOCK_OUT' && me) await refreshShifts(me.tz);
+    } catch (error) {
+      showError(errorMessage, error);
+      await refreshClock(); // e.g. already clocked in on another device
+    } finally {
+      setIsClockBusy(false);
+    }
   };
 
+  const handleClockIn = () => sendPunch('CLOCK_IN', 'Could not clock in.');
+
   const handleStartBreak = async () => {
-    if (!clockState.isClockedIn || clockState.isBreakActive) {
-      return;
-    }
-
-    const nowIso = new Date().toISOString();
-    const workSecondsSinceResume = clockState.lastResumedAt ? getElapsedSeconds(clockState.lastResumedAt) : 0;
-
-    await runMutation({
-      request: () => postClockEvent('break-start'),
-      fallback: () =>
-        setClockState((prev) => ({
-          ...prev,
-          isBreakActive: true,
-          breakStartedAt: nowIso,
-          lastResumedAt: null,
-          accumulatedWorkSeconds: prev.accumulatedWorkSeconds + workSecondsSinceResume,
-        })),
-      errorMessage: 'Could not start break.',
-    });
+    if (!clockState.isClockedIn || clockState.isBreakActive) return;
+    await sendPunch('BREAK_START', 'Could not start break.');
   };
 
   const handleStopBreak = async () => {
-    if (!clockState.isBreakActive || !clockState.breakStartedAt) {
-      return;
-    }
-
-    const nowIso = new Date().toISOString();
-    const breakSeconds = Math.min(getElapsedSeconds(clockState.breakStartedAt), BREAK_LIMIT_SECONDS);
-
-    await runMutation({
-      request: () => postClockEvent('break-stop'),
-      fallback: () =>
-        setClockState((prev) => ({
-          ...prev,
-          isBreakActive: false,
-          breakStartedAt: null,
-          lastResumedAt: nowIso,
-          accumulatedBreakSeconds: prev.accumulatedBreakSeconds + breakSeconds,
-        })),
-      errorMessage: 'Could not stop break.',
-    });
+    if (!clockState.isBreakActive) return;
+    await sendPunch('BREAK_END', 'Could not stop break.');
   };
 
-  const handleClockOut = async () => {
-    const nowDate = new Date();
-    const startDate = clockState.lastClockInAt ? new Date(clockState.lastClockInAt) : nowDate;
-    const { date, day } = formatShiftDate(startDate);
-    const completedShift: Shift = {
-      id: `shift-${nowDate.getTime()}`,
-      date,
-      day,
-      location: currentShift?.location ?? 'Main Office - North Wing',
-      status: 'Completed',
-      startTime: formatClockTime(startDate),
-      endTime: formatClockTime(nowDate),
-      break: formatBreakDuration(totalBreakSeconds),
-      total: formatShiftTotal(totalWorkedSeconds),
-      teamLeader: currentShift?.teamLeader,
-    };
-
-    await runMutation({
-      request: () => postClockEvent('clock-out'),
-      fallback: () => {
-        setShifts((prev) => [completedShift, ...prev].slice(0, 12));
-        setClockState(INITIAL_CLOCK_STATE);
-      },
-      errorMessage: 'Could not clock out.',
-    });
-  };
+  const handleClockOut = () => sendPunch('CLOCK_OUT', 'Could not clock out.');
 
   const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (!loginForm.employeeId.trim() || !loginForm.password.trim()) {
-      setLoginError('Enter your employee ID and password to continue.');
+      setLoginError('Enter your email and password to continue.');
       return;
     }
 
     setLoginError('');
     setMutationError(null);
-    await runMutation({
-      request: () => patchSessionAuth(true),
-      fallback: () => setIsAuthenticated(true),
-      errorMessage: 'Could not sign in.',
-    });
-    setLoginForm(DEFAULT_LOGIN_FORM);
-    navigateTo('dashboard');
+    setIsSigningIn(true);
+    try {
+      await signIn(loginForm.employeeId, loginForm.password);
+      await loadWorker();
+      setLoginForm(DEFAULT_LOGIN_FORM);
+      navigateTo('dashboard');
+    } catch (error) {
+      // Signed in to Supabase but not a worker here (e.g. an admin): don't stay half signed in.
+      await signOut().catch(() => {});
+      setLoginError(error instanceof Error ? error.message : 'Could not sign in.');
+    } finally {
+      setIsSigningIn(false);
+    }
   };
 
   const handleLogout = async () => {
-    await runMutation({
-      request: () => patchSessionAuth(false),
-      fallback: () => setIsAuthenticated(false),
-      errorMessage: 'Could not log out.',
-    });
+    await signOut().catch(() => {});
+    setIsAuthenticated(false);
+    setMe(null);
+    setClockState(INITIAL_CLOCK_STATE);
+    setShifts([]);
+    setUpcomingShifts([]);
     setIsEditingProfile(false);
     setRequestError('');
     navigateTo('login');
@@ -596,30 +600,34 @@ export default function StratosApp() {
         <div className="surface-container-lowest glass-panel rounded-xl p-8 lg:p-10 shadow-[0px_20px_40px_rgba(7,30,39,0.06)] border border-white/40">
           <form className="space-y-6" onSubmit={handleLogin}>
             <div className="space-y-2">
-              <label className="block text-[0.75rem] font-semibold uppercase tracking-widest text-on-surface-variant ml-1">Employee ID</label>
+              <label htmlFor="login-email" className="block text-[0.75rem] font-semibold uppercase tracking-widest text-on-surface-variant ml-1">Email</label>
               <div className="relative group">
                 <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-outline">
                   <Badge size={20} />
                 </div>
                 <input
                   className="w-full h-14 pl-12 pr-4 bg-surface-container-highest border-0 rounded-lg text-on-surface focus:ring-2 focus:ring-primary transition-all duration-300 placeholder:text-outline/50"
-                  placeholder="EMP-884291"
-                  type="text"
+                  id="login-email"
+                  placeholder="you@example.com"
+                  type="email"
+                  autoComplete="username"
                   value={loginForm.employeeId}
                   onChange={(event) => setLoginForm((prev) => ({ ...prev, employeeId: event.target.value }))}
                 />
               </div>
             </div>
             <div className="space-y-2">
-              <label className="block text-[0.75rem] font-semibold uppercase tracking-widest text-on-surface-variant ml-1">Password</label>
+              <label htmlFor="login-password" className="block text-[0.75rem] font-semibold uppercase tracking-widest text-on-surface-variant ml-1">Password</label>
               <div className="relative group">
                 <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-outline">
                   <Shield size={20} />
                 </div>
                 <input
                   className="w-full h-14 pl-12 pr-4 bg-surface-container-highest border-0 rounded-lg text-on-surface focus:ring-2 focus:ring-primary transition-all duration-300 placeholder:text-outline/50"
+                  id="login-password"
                   placeholder="••••••••"
                   type="password"
+                  autoComplete="current-password"
                   value={loginForm.password}
                   onChange={(event) => setLoginForm((prev) => ({ ...prev, password: event.target.value }))}
                 />
@@ -627,13 +635,13 @@ export default function StratosApp() {
             </div>
             {loginError && <p className="text-sm font-medium text-error">{loginError}</p>}
             <div className="flex items-center justify-between">
-              <button type="button" className="text-sm font-semibold text-primary hover:text-primary-container transition-colors duration-200" onClick={() => setLoginForm({ employeeId: user.id, password: 'demo-access' })}>
-                Use demo credentials
-              </button>
-              <span className="text-xs font-semibold text-on-surface-variant">{apiStatus === 'online' ? 'API connected' : apiStatus === 'offline' ? 'Offline fallback' : 'Connecting API'}</span>
+              <a href={ADMIN_URL} target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary hover:text-primary-container transition-colors duration-200">
+                Forgot password?
+              </a>
+              <span className="text-xs font-semibold text-on-surface-variant">Use the account your manager invited you with</span>
             </div>
-            <button type="submit" className="w-full h-14 bg-gradient-to-br from-primary to-primary-container text-white font-headline font-bold rounded-lg shadow-lg hover:shadow-xl active:scale-[0.98] transition-all duration-300 flex items-center justify-center gap-2">
-              Sign In
+            <button type="submit" disabled={isSigningIn} className="w-full h-14 disabled:opacity-60 bg-gradient-to-br from-primary to-primary-container text-white font-headline font-bold rounded-lg shadow-lg hover:shadow-xl active:scale-[0.98] transition-all duration-300 flex items-center justify-center gap-2">
+              {isSigningIn ? 'Signing in…' : 'Sign In'}
               <ChevronRight size={20} />
             </button>
           </form>
