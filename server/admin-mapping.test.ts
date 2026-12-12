@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { toClockState, type ClockStatus } from '../src/api/admin';
+import { countBusinessDays, relativeTime, toClockState, toNotification, toTimeOffRequest, type ClockStatus, type ServerTimeOff } from '../src/api/admin';
 
 // The admin server's status becomes the app's timer state, shifted onto this device's clock.
 const serverNow = new Date(Date.now() - 5 * 60_000); // pretend the phone is 5 minutes fast
@@ -25,5 +25,63 @@ assert.equal(onBreak.lastResumedAt, null, 'work timer paused on a break');
 assert.equal(onBreak.accumulatedBreakSeconds, 0, 'the running break is counted by the timer, not twice');
 const breakAgo = (Date.now() - new Date(onBreak.breakStartedAt!).getTime()) / 60_000;
 assert.ok(Math.abs(breakAgo - 4) < 1, `break started ${breakAgo} min ago`);
+
+// ---------- time off ----------
+
+assert.equal(countBusinessDays('2026-12-11', '2026-12-14'), 2, 'Fri to Mon is two weekdays');
+assert.equal(countBusinessDays('2026-12-12', '2026-12-13'), 0, 'a weekend has none');
+
+const NOW = Date.parse('2026-12-12T18:00:00Z');
+const base: ServerTimeOff = {
+  id: 't1',
+  type: 'VACATION',
+  status: 'PENDING',
+  source: 'WORKER_APP',
+  startDate: '2026-12-21',
+  endDate: '2026-12-25',
+  startUtc: '2026-12-21T06:00:00Z',
+  notes: 'Family trip',
+  createdAt: '2026-12-12T17:00:00Z',
+  decidedAt: null,
+  decidedBy: null,
+  decisionNote: '',
+};
+const pending = toTimeOffRequest(base, NOW);
+assert.equal(pending.status, 'Pending');
+assert.equal(pending.type, 'Vacation');
+assert.equal(pending.dates, 'Dec 21 - Dec 25, 2026');
+assert.equal(pending.duration, '5 Days');
+assert.equal(pending.businessDays, 5);
+assert.equal(pending.canCancel, true);
+assert.equal(pending.notes, 'Family trip');
+
+const denied = toTimeOffRequest({ ...base, status: 'DENIED', decidedBy: 'Opal Owner', decisionNote: 'Short staffed' }, NOW);
+assert.equal(denied.status, 'Rejected');
+assert.equal(denied.approver, 'Opal Owner');
+assert.equal(denied.decisionNote, 'Short staffed');
+assert.equal(denied.canCancel, false);
+
+assert.equal(toTimeOffRequest({ ...base, status: 'APPROVED' }, NOW).canCancel, true, 'approved and not started yet');
+assert.equal(toTimeOffRequest({ ...base, status: 'APPROVED', startUtc: '2026-12-01T06:00:00Z' }, NOW).canCancel, false, 'already started');
+const fromManager = toTimeOffRequest({ ...base, status: 'APPROVED', source: 'ADMIN', type: 'OTHER', startDate: '2026-12-22', endDate: '2026-12-22' }, NOW);
+assert.equal(fromManager.canCancel, false, 'time off the manager added is theirs to change');
+assert.equal(fromManager.title, 'Time off (added by your manager)');
+assert.equal(fromManager.dates, 'Dec 22, 2026');
+assert.equal(fromManager.duration, '1 Day');
+
+// ---------- alerts ----------
+
+assert.equal(relativeTime('2026-12-12T17:59:40Z', NOW), 'Just now');
+assert.equal(relativeTime('2026-12-12T17:45:00Z', NOW), '15m ago');
+assert.equal(relativeTime('2026-12-12T15:00:00Z', NOW), '3h ago');
+assert.equal(relativeTime('2026-12-11T12:00:00Z', NOW), 'Yesterday');
+
+const approvedAlert = toNotification({ id: 'a1', kind: 'TIME_OFF_APPROVED', title: 'Time off approved', body: 'Opal approved it.', read: false, createdAt: '2026-12-12T17:45:00Z' }, NOW);
+assert.equal(approvedAlert.type, 'approval');
+assert.equal(approvedAlert.unread, true);
+assert.equal(approvedAlert.action?.targetScreen, 'time-off');
+const shiftAlert = toNotification({ id: 'a2', kind: 'ASSIGNED', title: 'You have been scheduled', body: 'Day, Mon 8am.', read: true, createdAt: '2026-12-12T17:45:00Z' }, NOW);
+assert.equal(shiftAlert.unread, false);
+assert.equal(shiftAlert.action?.targetScreen, 'schedule');
 
 console.log('Admin mapping tests passed.');

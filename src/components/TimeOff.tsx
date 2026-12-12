@@ -1,4 +1,4 @@
-import { Umbrella, Stethoscope, User, CalendarDays, Activity, ChevronRight, CheckCircle2, Clock } from 'lucide-react';
+import { Umbrella, Stethoscope, User, CalendarDays, Activity } from 'lucide-react';
 import { TimeOffRequest } from '../types';
 
 interface BalanceCardProps {
@@ -77,29 +77,50 @@ export function BalanceCard({ type, balance, maxBalance, expiry, description, va
   );
 }
 
-export function RequestItem({ request, key }: { request: TimeOffRequest; key?: string | number }) {
-  const isPending = request.status === 'Pending';
-  const isApproved = request.status === 'Approved';
+const STATUS_STYLE: Record<TimeOffRequest['status'], { pill: string; dot: string; text: string }> = {
+  Pending: { pill: 'bg-surface-container-highest', dot: 'bg-primary animate-pulse', text: 'text-primary' },
+  Approved: { pill: 'bg-secondary-container', dot: 'bg-secondary', text: 'text-on-secondary-container' },
+  Rejected: { pill: 'bg-error/10', dot: 'bg-error', text: 'text-error' },
+  Cancelled: { pill: 'bg-surface-container', dot: 'bg-outline', text: 'text-on-surface-variant' },
+};
+
+export function RequestItem({ request, onCancel }: { request: TimeOffRequest; key?: string | number; onCancel?: (request: TimeOffRequest) => void | Promise<void> }) {
+  const style = STATUS_STYLE[request.status];
+  const decided = request.status === 'Approved' || request.status === 'Rejected';
 
   return (
     <div className="group bg-surface-container-low hover:bg-surface-container transition-all duration-300 rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div className="flex items-center gap-5">
-        <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${isApproved ? 'text-secondary' : 'text-primary'} bg-surface-container-highest`}>
+        <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${request.status === 'Approved' ? 'text-secondary' : 'text-primary'} bg-surface-container-highest`}>
           {request.type === 'Sick' ? <Activity size={24} /> : <CalendarDays size={24} />}
         </div>
         <div>
           <h4 className="font-bold text-on-surface">{request.title}</h4>
           <p className="text-sm text-on-surface-variant font-medium">{request.dates} • {request.duration}</p>
+          {decided && request.approver && (
+            <p className="text-xs text-on-surface-variant mt-1">
+              {request.status === 'Approved' ? 'Approved' : 'Denied'} by {request.approver}
+              {request.decisionNote ? `: “${request.decisionNote}”` : ''}
+            </p>
+          )}
         </div>
       </div>
-      <div className="flex items-center justify-between md:justify-end gap-6">
-        <div className={`flex items-center gap-2 px-3 py-1 rounded-full ${isApproved ? 'bg-secondary-container' : 'bg-surface-container-highest'}`}>
-          <div className={`w-2 h-2 rounded-full ${isApproved ? 'bg-secondary' : 'bg-primary animate-pulse'}`}></div>
-          <span className={`text-xs font-bold uppercase tracking-widest ${isApproved ? 'text-on-secondary-container' : 'text-primary'}`}>
-            {request.status}
+      <div className="flex items-center justify-between md:justify-end gap-4">
+        {request.canCancel && onCancel && (
+          <button
+            type="button"
+            onClick={() => void onCancel(request)}
+            className="text-xs font-bold text-on-surface-variant hover:text-error hover:underline transition-colors"
+          >
+            Cancel request
+          </button>
+        )}
+        <div className={`flex items-center gap-2 px-3 py-1 rounded-full ${style.pill}`}>
+          <div className={`w-2 h-2 rounded-full ${style.dot}`}></div>
+          <span className={`text-xs font-bold uppercase tracking-widest ${style.text}`}>
+            {request.status === 'Rejected' ? 'Denied' : request.status}
           </span>
         </div>
-        <ChevronRight className="text-outline group-hover:translate-x-1 transition-transform cursor-pointer" size={20} />
       </div>
     </div>
   );
