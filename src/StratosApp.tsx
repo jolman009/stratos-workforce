@@ -24,9 +24,30 @@ import { ShiftCard } from './components/ShiftCard';
 import { BalanceCard, RequestItem } from './components/TimeOff';
 import { AppSettings, ClockState, LeaveType, LoginFormState, Notification, PersistedState, Screen, Shift, TimeOffFormState, TimeOffRequest, User } from './types';
 import { BALANCE_LIMITS, BREAK_LIMIT_SECONDS, createDefaultAppState, DEFAULT_LOGIN_FORM, DEFAULT_TIME_OFF_FORM, INITIAL_CLOCK_STATE, INITIAL_SETTINGS, STORAGE_KEY } from './appState';
-import { fetchPersistedStateFromApi, patchNotificationUnread, patchSettings, patchUserProfile, postShiftSwapDraft, postTimeOffRequest } from './api/client';
-import { ADMIN_URL, fetchClock, fetchMe, fetchPunchHistory, fetchUpcomingShifts, getSupabase, punch, signIn, signOut, toClockState, toUser, type Me, type PunchType } from './api/admin';
-import { useOptimisticMutation } from './hooks/useOptimisticMutation';
+import {
+  ADMIN_URL,
+  cancelTimeOff,
+  countBusinessDays,
+  fetchAlerts,
+  fetchClock,
+  fetchMe,
+  fetchProfile,
+  fetchPunchHistory,
+  fetchTimeOff,
+  fetchUpcomingShifts,
+  getSupabase,
+  markAlertRead,
+  markAllAlertsRead,
+  punch,
+  requestTimeOff,
+  signIn,
+  signOut,
+  toClockState,
+  toUser,
+  updateProfile,
+  type Me,
+  type PunchType,
+} from './api/admin';
 import { AlertsScreen } from './screens/AlertsScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 
@@ -106,40 +127,14 @@ function formatShiftTotal(totalSeconds: number) {
   return `${(Math.round((totalSeconds / 3600) * 10) / 10).toFixed(1)} hrs`;
 }
 
-function countBusinessDays(startDate: string, endDate: string) {
-  const start = new Date(`${startDate}T12:00:00`);
-  const end = new Date(`${endDate}T12:00:00`);
-  let count = 0;
-
-  for (const current = new Date(start); current <= end; current.setDate(current.getDate() + 1)) {
-    const day = current.getDay();
-    if (day !== 0 && day !== 6) {
-      count += 1;
-    }
-  }
-
-  return count;
-}
-
-function formatRequestDates(startDate: string, endDate: string) {
-  const start = new Date(`${startDate}T12:00:00`);
-  const end = new Date(`${endDate}T12:00:00`);
-  const sameDay = startDate === endDate;
-  const startText = start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const endText = end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-
-  return sameDay ? end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : `${startText} - ${endText}`;
-}
-
 function getTodayDateInputValue() {
-  return new Date().toISOString().split('T')[0];
+  // The local date (not UTC), so late-evening requests don't jump to tomorrow.
+  return new Date().toLocaleDateString('en-CA');
 }
 
 export default function StratosApp() {
   const initialState = getInitialState();
   const [currentScreen, setCurrentScreen] = useState<Screen>(() => getScreenFromHash());
-  const [apiStatus, setApiStatus] = useState<'connecting' | 'online' | 'offline'>('connecting');
-  const [hasLoadedRemote, setHasLoadedRemote] = useState(false);
   // Signed in = a Supabase session for a worker account in the admin dashboard (checked on load).
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
@@ -148,11 +143,15 @@ export default function StratosApp() {
   // Shifts and clock state come from the admin dashboard's API, never from browser storage.
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [upcomingShifts, setUpcomingShifts] = useState<Shift[]>([]);
-  const [timeOffRequests, setTimeOffRequests] = useState<TimeOffRequest[]>(initialState.timeOffRequests);
-  const [notifications, setNotifications] = useState<Notification[]>(initialState.notifications);
+  // Time off, alerts and the profile come from the admin dashboard too. Only the theme stays on this device.
+  const [timeOffRequests, setTimeOffRequests] = useState<TimeOffRequest[]>([]);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
   const [settings, setSettings] = useState<AppSettings>(initialState.settings);
   const [clockState, setClockState] = useState<ClockState>(INITIAL_CLOCK_STATE);
   const [lastSubmittedRequestId, setLastSubmittedRequestId] = useState<string | null>(initialState.lastSubmittedRequestId);
+  const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [loginForm, setLoginForm] = useState<LoginFormState>(DEFAULT_LOGIN_FORM);
   const [loginError, setLoginError] = useState('');
   const [isSigningIn, setIsSigningIn] = useState(false);
@@ -162,20 +161,6 @@ export default function StratosApp() {
   const [requestError, setRequestError] = useState('');
   const [now, setNow] = useState(Date.now());
 
-  // The local demo API still keeps time off, alerts and settings. Sign-in, the worker's
-  // name, shifts and the clock come from the admin dashboard instead, so they're not applied here.
-  const applyPersistedState = (state: PersistedState) => {
-    setTimeOffRequests(state.timeOffRequests);
-    setNotifications(state.notifications);
-    setSettings(state.settings);
-    setLastSubmittedRequestId(state.lastSubmittedRequestId);
-  };
-  const { mutationError, setMutationError, runMutation } = useOptimisticMutation({
-    apiStatus,
-    hasLoadedRemote,
-    applyPersistedState,
-    setApiStatus,
-  });
 
   const navigateTo = (screen: Screen) => {
     setCurrentScreen(screen);
@@ -206,13 +191,40 @@ export default function StratosApp() {
     }
   };
 
+  const refreshTimeOff = async () => {
+    try {
+      setTimeOffRequests(await fetchTimeOff());
+    } catch (error) {
+      showError('Could not load your time off.', error);
+    }
+  };
+
+  const refreshAlerts = async () => {
+    try {
+      setNotifications(await fetchAlerts());
+    } catch (error) {
+      showError('Could not load your alerts.', error);
+    }
+  };
+
+  /** Phone number and the Notifications switch, kept with the worker in the admin dashboard. */
+  const refreshProfile = async (account: Me) => {
+    try {
+      const profile = await fetchProfile();
+      setUser(toUser({ ...account, name: profile.name }, profile.phone));
+      setSettings((prev) => ({ ...prev, notificationsEnabled: profile.alertsEnabled }));
+    } catch (error) {
+      showError('Could not load your profile.', error);
+    }
+  };
+
   /** After Supabase sign-in: check this is a worker account, then load their data. */
   const loadWorker = async () => {
     const account = await fetchMe();
     setMe(account);
     setUser(toUser(account));
     setIsAuthenticated(true);
-    await Promise.all([refreshClock(), refreshShifts(account.tz)]);
+    await Promise.all([refreshClock(), refreshShifts(account.tz), refreshTimeOff(), refreshAlerts(), refreshProfile(account)]);
   };
 
   // On load: if this browser is still signed in, pick up where the worker left off.
@@ -231,11 +243,14 @@ export default function StratosApp() {
     };
   }, []);
 
-  // Keep the clock in step with the server: every minute, and when the app comes back to the front.
+  // Keep the clock and alerts in step with the server: every minute, and when the app comes back to the front.
   useEffect(() => {
     if (!isAuthenticated) return;
     const sync = () => {
-      if (document.visibilityState === 'visible') void refreshClock();
+      if (document.visibilityState === 'visible') {
+        void refreshClock();
+        void refreshAlerts();
+      }
     };
     const interval = window.setInterval(sync, 60_000);
     document.addEventListener('visibilitychange', sync);
@@ -277,34 +292,6 @@ export default function StratosApp() {
   }, [clockState, isAuthenticated, lastSubmittedRequestId, notifications, settings, shifts, timeOffRequests, upcomingShifts, user]);
 
   useEffect(() => {
-    let isActive = true;
-
-    fetchPersistedStateFromApi()
-      .then((state) => {
-        if (!isActive) {
-          return;
-        }
-
-        applyPersistedState(state);
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        setApiStatus('online');
-        setHasLoadedRemote(true);
-      })
-      .catch(() => {
-        if (!isActive) {
-          return;
-        }
-
-        setApiStatus('offline');
-        setHasLoadedRemote(true);
-      });
-
-    return () => {
-      isActive = false;
-    };
-  }, []);
-
-  useEffect(() => {
     document.body.classList.toggle('theme-night', settings.darkMode);
   }, [settings.darkMode]);
 
@@ -341,14 +328,15 @@ export default function StratosApp() {
   const currentShift = upcomingShifts[0];
   const lastSubmittedRequest = timeOffRequests.find((request) => request.id === lastSubmittedRequestId) ?? null;
 
+  // Pending and approved requests count against the balance; denied and cancelled ones don't.
   const usedDays = timeOffRequests.reduce<Record<LeaveType, number>>(
     (totals, request) => {
-      if (request.status !== 'Rejected') {
+      if (request.status === 'Pending' || request.status === 'Approved') {
         totals[request.type] += request.businessDays;
       }
       return totals;
     },
-    { Vacation: 0, Sick: 0, Personal: 0, Bereavement: 0 },
+    { Vacation: 0, Sick: 0, Personal: 0, Bereavement: 0, Other: 0 },
   );
 
   const balances = {
@@ -357,24 +345,46 @@ export default function StratosApp() {
     Personal: Math.max(BALANCE_LIMITS.Personal - usedDays.Personal, 0),
   };
 
-  const markNotificationRead = async (notificationId: string) => {
-    await runMutation({
-      request: () => patchNotificationUnread(notificationId, false),
-      fallback: () =>
-        setNotifications((prev) =>
-          prev.map((notification) =>
-            notification.id === notificationId ? { ...notification, unread: false } : notification,
-          ),
-        ),
-      errorMessage: 'Could not update notification state.',
-    });
+  const markNotificationRead = async (notification: Notification) => {
+    if (!notification.unread) return;
+    setNotifications((prev) => prev.map((n) => (n.id === notification.id ? { ...n, unread: false } : n)));
+    try {
+      await markAlertRead(notification.id);
+    } catch (error) {
+      setNotifications((prev) => prev.map((n) => (n.id === notification.id ? { ...n, unread: true } : n)));
+      showError('Could not mark the alert as read.', error);
+    }
   };
 
-  const mutationBanner = mutationError ? (
-    <div className="mb-6 rounded-xl border border-error/20 bg-error/10 px-4 py-3 text-sm font-medium text-error">
-      {mutationError}
-    </div>
-  ) : null;
+  const handleMarkAllRead = async () => {
+    const before = notifications;
+    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+    try {
+      await markAllAlertsRead();
+    } catch (error) {
+      setNotifications(before);
+      showError('Could not mark alerts as read.', error);
+    }
+  };
+
+  const mutationBanner =
+    mutationError || notice ? (
+      <>
+        {mutationError && (
+          <div role="alert" className="mb-6 rounded-xl border border-error/20 bg-error/10 px-4 py-3 text-sm font-medium text-error">
+            {mutationError}
+          </div>
+        )}
+        {notice && (
+          <div role="status" className="mb-6 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm font-medium text-primary flex items-start justify-between gap-4">
+            <span>{notice}</span>
+            <button type="button" onClick={() => setNotice(null)} className="text-xs font-bold uppercase tracking-widest hover:underline">
+              Dismiss
+            </button>
+          </div>
+        )}
+      </>
+    ) : null;
 
   /** Send one clock tap to the admin dashboard. The server records the time, not this phone. */
   const sendPunch = async (type: PunchType, errorMessage: string) => {
@@ -438,13 +448,17 @@ export default function StratosApp() {
     setClockState(INITIAL_CLOCK_STATE);
     setShifts([]);
     setUpcomingShifts([]);
+    setTimeOffRequests([]);
+    setNotifications([]);
+    setLastSubmittedRequestId(null);
+    setNotice(null);
     setIsEditingProfile(false);
     setRequestError('');
     navigateTo('login');
   };
 
   const handleNotificationAction = async (notification: Notification) => {
-    await markNotificationRead(notification.id);
+    await markNotificationRead(notification);
 
     if (notification.action?.type === 'start' && !clockState.isClockedIn) {
       await handleClockIn();
@@ -454,33 +468,15 @@ export default function StratosApp() {
   };
 
   const handleNotificationOpen = async (notification: Notification) => {
-    await markNotificationRead(notification.id);
+    await markNotificationRead(notification);
     if (notification.action?.targetScreen) {
       navigateTo(notification.action.targetScreen);
     }
   };
 
-  const handleCreateShiftSwap = async () => {
-    const newNotification: Notification = {
-      id: `notification-${Date.now()}`,
-      type: 'update',
-      title: 'Shift Swap Drafted',
-      message: 'A shift swap request draft is ready for manager review.',
-      time: 'Just now',
-      unread: true,
-      action: {
-        label: 'View Schedule',
-        type: 'open',
-        targetScreen: 'schedule',
-      },
-    };
-
-    await runMutation({
-      request: () => postShiftSwapDraft(),
-      fallback: () => setNotifications((prev) => [newNotification, ...prev]),
-      errorMessage: 'Could not create shift swap draft.',
-    });
-    navigateTo('alerts');
+  // Shift swaps aren't connected to the admin dashboard yet (Phase 2), so don't pretend to send one.
+  const handleCreateShiftSwap = () => {
+    setNotice('Shift swaps aren’t available in the app yet. Ask your manager to swap a shift for you.');
   };
 
   const handleSubmitTimeOffRequest = async (event: FormEvent<HTMLFormElement>) => {
@@ -497,86 +493,74 @@ export default function StratosApp() {
     }
 
     const businessDays = countBusinessDays(requestForm.startDate, requestForm.endDate);
-    if (businessDays === 0) {
+    if (businessDays === 0 && requestForm.type !== 'Sick') {
       setRequestError('Choose at least one weekday for this request.');
       return;
     }
 
-    if (businessDays > balances[requestForm.type]) {
-      setRequestError(`You only have ${balances[requestForm.type]} ${requestForm.type.toLowerCase()} day(s) available.`);
+    if (requestForm.type in balances && businessDays > balances[requestForm.type as keyof typeof balances]) {
+      setRequestError(`You only have ${balances[requestForm.type as keyof typeof balances]} ${requestForm.type.toLowerCase()} day(s) available.`);
       return;
     }
 
-    const newRequest: TimeOffRequest = {
-      id: `request-${Date.now()}`,
-      type: requestForm.type,
-      title: `${requestForm.type} Request`,
-      dates: formatRequestDates(requestForm.startDate, requestForm.endDate),
-      duration: `${businessDays} ${businessDays === 1 ? 'Day' : 'Days'}`,
-      businessDays,
-      status: 'Pending',
-      submissionDate: getTodayDateInputValue(),
-      approver: 'David Chen',
-      notes: requestForm.notes.trim(),
-    };
-
-    const approvalNotification: Notification = {
-      id: `notification-${Date.now() + 1}`,
-      type: 'update',
-      title: 'Time Off Submitted',
-      message: `${newRequest.title} is pending manager review.`,
-      time: 'Just now',
-      unread: settings.notificationsEnabled,
-      action: {
-        label: 'View Requests',
-        type: 'view',
-        targetScreen: 'time-off',
-      },
-    };
-
     setRequestError('');
     setMutationError(null);
-    await runMutation({
-      request: () => postTimeOffRequest(requestForm.type, requestForm.startDate, requestForm.endDate, requestForm.notes),
-      fallback: () => {
-        setTimeOffRequests((prev) => [newRequest, ...prev]);
-        setNotifications((prev) => [approvalNotification, ...prev]);
-        setLastSubmittedRequestId(newRequest.id);
-      },
-      errorMessage: 'Could not submit time off request.',
-    });
-    setRequestForm(DEFAULT_TIME_OFF_FORM);
-    navigateTo('request-submitted');
+    setIsSubmittingRequest(true);
+    try {
+      const created = await requestTimeOff(requestForm.type, requestForm.startDate, requestForm.endDate, requestForm.notes.trim());
+      setTimeOffRequests((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+      setLastSubmittedRequestId(created.id);
+      setRequestForm(DEFAULT_TIME_OFF_FORM);
+      navigateTo('request-submitted');
+    } catch (error) {
+      // Stay on the form so nothing typed is lost (e.g. overlapping days).
+      setRequestError(error instanceof Error ? error.message : 'Could not submit the request.');
+    } finally {
+      setIsSubmittingRequest(false);
+    }
   };
 
+  const handleCancelTimeOff = async (request: TimeOffRequest) => {
+    setMutationError(null);
+    try {
+      const updated = await cancelTimeOff(request.id);
+      setTimeOffRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    } catch (error) {
+      showError('Could not cancel the request.', error);
+      await refreshTimeOff();
+    }
+  };
+
+  /** Only the phone number is editable here: the name and email are managed by the admin. */
   const handleSaveProfile = async () => {
-    const name = editForm.name.trim() || user.name;
-    const phone = editForm.phone.trim() || user.phone;
-
-    await runMutation({
-      request: () => patchUserProfile(name, phone),
-      fallback: () => setUser({ ...user, name, phone }),
-      errorMessage: 'Could not save profile changes.',
-    });
-    setIsEditingProfile(false);
+    const phone = editForm.phone.trim();
+    setMutationError(null);
+    try {
+      const profile = await updateProfile({ phone });
+      setUser((prev) => ({ ...prev, phone: profile.phone }));
+      setIsEditingProfile(false);
+    } catch (error) {
+      showError('Could not save profile changes.', error);
+    }
   };
 
+  /** Saved with the worker in the admin dashboard, so it follows them to another phone. */
   const handleToggleNotifications = async () => {
     const nextValue = !settings.notificationsEnabled;
-    await runMutation({
-      request: () => patchSettings({ notificationsEnabled: nextValue }),
-      fallback: () => setSettings((prev) => ({ ...prev, notificationsEnabled: nextValue })),
-      errorMessage: 'Could not update notification preferences.',
-    });
+    setSettings((prev) => ({ ...prev, notificationsEnabled: nextValue }));
+    setMutationError(null);
+    try {
+      const profile = await updateProfile({ alertsEnabled: nextValue });
+      setSettings((prev) => ({ ...prev, notificationsEnabled: profile.alertsEnabled }));
+    } catch (error) {
+      setSettings((prev) => ({ ...prev, notificationsEnabled: !nextValue }));
+      showError('Could not update notification preferences.', error);
+    }
   };
 
-  const handleToggleDarkMode = async () => {
-    const nextValue = !settings.darkMode;
-    await runMutation({
-      request: () => patchSettings({ darkMode: nextValue }),
-      fallback: () => setSettings((prev) => ({ ...prev, darkMode: nextValue })),
-      errorMessage: 'Could not update theme preference.',
-    });
+  /** The theme is a preference for this device only. */
+  const handleToggleDarkMode = () => {
+    setSettings((prev) => ({ ...prev, darkMode: !prev.darkMode }));
   };
 
   const renderLogin = () => (
@@ -835,15 +819,16 @@ export default function StratosApp() {
           </button>
         </div>
         <div className="space-y-4">
+          {timeOffRequests.length === 0 && <p className="text-sm text-on-surface-variant">No time off yet. Requests you send appear here with their status.</p>}
           {timeOffRequests.map((request) => (
-            <RequestItem key={request.id} request={request} />
+            <RequestItem key={request.id} request={request} onCancel={handleCancelTimeOff} />
           ))}
         </div>
       </section>
       <div className="bg-surface-container-high rounded-2xl p-8 flex flex-col md:flex-row items-center gap-8 border border-white/50">
         <div className="flex-1">
           <h4 className="font-headline text-xl font-bold text-primary mb-2">Need more time?</h4>
-          <p className="text-on-surface-variant leading-relaxed">Requests update your available balances immediately in this demo, so the team can spot overlaps and plan coverage earlier.</p>
+          <p className="text-on-surface-variant leading-relaxed">Your manager reviews each request in the scheduling dashboard and you get an alert when it’s decided. Pending requests count against your balance until then.</p>
         </div>
         <div className="w-full md:w-48 h-32 bg-surface-container-highest rounded-xl overflow-hidden shadow-inner flex items-center justify-center">
           <CalendarDays className="text-primary/20 w-16 h-16" />
@@ -928,8 +913,8 @@ export default function StratosApp() {
         </div>
         {requestError && <p className="text-sm font-medium text-error">{requestError}</p>}
         <div className="pt-6 flex flex-col gap-4">
-          <button type="submit" className="w-full h-14 bg-secondary text-white font-headline font-bold text-lg rounded-xl shadow-lg shadow-secondary/20 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-2">
-            Submit Request
+          <button type="submit" disabled={isSubmittingRequest} className="w-full h-14 disabled:opacity-60 bg-secondary text-white font-headline font-bold text-lg rounded-xl shadow-lg shadow-secondary/20 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-2">
+            {isSubmittingRequest ? 'Sending…' : 'Submit Request'}
             <Send size={20} />
           </button>
           <button type="button" onClick={() => navigateTo('time-off')} className="w-full py-3 text-center text-on-surface-variant font-medium hover:text-primary transition-colors">
@@ -997,13 +982,13 @@ export default function StratosApp() {
             onAction={handleNotificationAction}
             onNavigate={navigateTo}
             onOpen={handleNotificationOpen}
+            onMarkAllRead={handleMarkAllRead}
             user={user}
           />
         );
       case 'profile':
         return (
           <ProfileScreen
-            apiStatus={apiStatus}
             banner={mutationBanner}
             editForm={editForm}
             isEditingProfile={isEditingProfile}

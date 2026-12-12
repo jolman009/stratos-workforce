@@ -4,7 +4,6 @@ import Layout from '../components/Layout';
 import { AppSettings, Screen, User } from '../types';
 
 interface ProfileScreenProps {
-  apiStatus: 'connecting' | 'online' | 'offline';
   banner?: ReactNode;
   editForm: { name: string; phone: string };
   isEditingProfile: boolean;
@@ -20,7 +19,6 @@ interface ProfileScreenProps {
 }
 
 export function ProfileScreen({
-  apiStatus,
   banner,
   editForm,
   isEditingProfile,
@@ -41,17 +39,8 @@ export function ProfileScreen({
         <div className="relative w-28 h-28 rounded-xl overflow-hidden mb-4 shadow-lg ring-4 ring-surface-container">
           <img src={user.photoUrl} alt={user.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
         </div>
-        {isEditingProfile ? (
-          <div className="w-full max-w-xs space-y-2">
-            <input
-              className="w-full text-center text-2xl font-extrabold text-primary bg-surface-container-highest rounded-lg px-2 py-1 border-none focus:ring-2 focus:ring-primary/20"
-              value={editForm.name}
-              onChange={(event) => onEditFormChange({ ...editForm, name: event.target.value })}
-            />
-          </div>
-        ) : (
-          <h2 className="text-3xl font-extrabold text-primary tracking-tight mb-1">{user.name}</h2>
-        )}
+        <h2 className="text-3xl font-extrabold text-primary tracking-tight mb-1">{user.name}</h2>
+        {isEditingProfile && <p className="text-[10px] text-outline italic">Your manager can change your name.</p>}
         <div className="flex items-center gap-2 px-3 py-1 bg-surface-container-highest rounded-full mt-2">
           <Badge size={14} className="text-primary" />
           <p className="text-sm font-semibold tracking-wide text-on-surface-variant uppercase">{user.id}</p>
@@ -89,7 +78,7 @@ export function ProfileScreen({
               <Mail className="text-primary" size={20} />
               <p className="font-medium text-on-surface">{user.email}</p>
             </div>
-            <p className="text-[10px] text-outline italic">Contact IT to update email.</p>
+            <p className="text-[10px] text-outline italic">This is your sign-in. Ask your manager to change it.</p>
           </div>
           <div className="bg-surface-container-low p-6 rounded-xl space-y-2 border border-outline-variant/10">
             <p className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Phone Number</p>
@@ -97,12 +86,15 @@ export function ProfileScreen({
               <Phone className="text-primary" size={20} />
               {isEditingProfile ? (
                 <input
+                  type="tel"
+                  aria-label="Phone number"
+                  autoComplete="tel"
                   className="flex-1 bg-surface-container-highest rounded-lg px-3 py-1 border-none focus:ring-2 focus:ring-primary/20 font-medium text-on-surface"
                   value={editForm.phone}
                   onChange={(event) => onEditFormChange({ ...editForm, phone: event.target.value })}
                 />
               ) : (
-                <p className="font-medium text-on-surface">{user.phone}</p>
+                <p className="font-medium text-on-surface">{user.phone || <span className="text-on-surface-variant italic">Not set</span>}</p>
               )}
             </div>
           </div>
@@ -118,7 +110,7 @@ export function ProfileScreen({
               </div>
               <div>
                 <p className="font-bold text-on-surface">Notifications</p>
-                <p className="text-xs text-on-surface-variant">Shift alerts and updates</p>
+                <p className="text-xs text-on-surface-variant">Flag new shift and time-off alerts as unread</p>
               </div>
             </div>
             <div className={`w-11 h-6 rounded-full relative transition-colors ${settings.notificationsEnabled ? 'bg-secondary' : 'bg-surface-dim'}`}>
@@ -132,7 +124,7 @@ export function ProfileScreen({
               </div>
               <div>
                 <p className="font-bold text-on-surface">Dark Mode</p>
-                <p className="text-xs text-on-surface-variant">Persistent theme preference</p>
+                <p className="text-xs text-on-surface-variant">Saved on this device</p>
               </div>
             </div>
             <div className={`w-11 h-6 rounded-full relative transition-colors ${settings.darkMode ? 'bg-secondary' : 'bg-surface-dim'}`}>
@@ -155,10 +147,7 @@ export function ProfileScreen({
       </section>
       <section className="pt-8 mb-12">
         <p className="text-center text-on-surface-variant text-xs mb-4 font-medium tracking-widest uppercase">
-          Shifts and clock-ins sync with your scheduling account
-        </p>
-        <p className="text-center text-on-surface-variant text-xs mb-4 font-medium">
-          Time off, alerts and settings are {apiStatus === 'online' ? 'kept by the local demo server' : 'saved on this device only'} for now
+          Shifts, clock-ins, time off and alerts sync with your scheduling account
         </p>
         <button type="button" onClick={onLogout} className="w-full py-5 bg-tertiary text-white rounded-xl font-bold text-lg flex items-center justify-center gap-3 shadow-lg shadow-tertiary/20 hover:bg-tertiary-container transition-all duration-300 active:scale-95">
           <LogOut size={20} />

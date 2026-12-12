@@ -1,11 +1,12 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { DateTime } from 'luxon';
-import type { ClockState, Shift, User } from '../types';
+import type { ClockState, LeaveType, Notification, Shift, TimeOffRequest, User } from '../types';
 
 /**
  * Talks to the admin dashboard (schedule-me-now). That app owns the real data: accounts,
  * businesses, shifts and clock punches. This app signs in with the same accounts (Supabase)
  * and sends each clock tap to the admin API, so admins see it on their Time punches page.
+ * Time-off requests, alerts and the worker's profile live there too.
  *
  * Set VITE_ADMIN_API_URL to the admin site (no trailing slash). The admin's CORS_ORIGIN
  * must list this site's address, or the browser blocks the calls.
@@ -98,9 +99,9 @@ export async function fetchMe(): Promise<Me> {
   return user;
 }
 
-/** Fit the admin account into this app's User shape. Phone and photo aren't kept by the admin app yet. */
-export function toUser(me: Me): User {
-  return { id: me.organizationName, name: me.name, email: me.email, phone: '', photoUrl: avatarFor(me.name) };
+/** Fit the admin account into this app's User shape. The phone comes from the profile; there's no photo yet. */
+export function toUser(me: Me, phone = ''): User {
+  return { id: me.organizationName, name: me.name, email: me.email, phone, photoUrl: avatarFor(me.name) };
 }
 
 const avatarFor = (name: string) =>
@@ -225,3 +226,152 @@ export async function fetchPunchHistory(tz: string): Promise<Shift[]> {
     } satisfies Shift;
   });
 }
+
+// ---------- time off ----------
+
+type ServerLeaveType = 'VACATION' | 'SICK' | 'PERSONAL' | 'BEREAVEMENT' | 'OTHER';
+type ServerTimeOffStatus = 'PENDING' | 'APPROVED' | 'DENIED' | 'CANCELLED';
+
+/** One row of GET /api/me/time-off: a request from this app, or time off the manager added. */
+export interface ServerTimeOff {
+  id: string;
+  type: ServerLeaveType;
+  status: ServerTimeOffStatus;
+  source: 'ADMIN' | 'WORKER_APP';
+  /** Business local dates, both days included. */
+  startDate: string;
+  endDate: string;
+  startUtc: string;
+  notes: string;
+  createdAt: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  decisionNote: string;
+}
+
+const LEAVE_IN: Record<ServerLeaveType, LeaveType> = {
+  VACATION: 'Vacation',
+  SICK: 'Sick',
+  PERSONAL: 'Personal',
+  BEREAVEMENT: 'Bereavement',
+  OTHER: 'Other',
+};
+const LEAVE_OUT = Object.fromEntries(Object.entries(LEAVE_IN).map(([k, v]) => [v, k])) as Record<LeaveType, ServerLeaveType>;
+const STATUS_IN: Record<ServerTimeOffStatus, TimeOffRequest['status']> = {
+  PENDING: 'Pending',
+  APPROVED: 'Approved',
+  DENIED: 'Rejected',
+  CANCELLED: 'Cancelled',
+};
+
+/** Weekdays (Mon–Fri) from start to end, both included. Dates are YYYY-MM-DD. */
+export function countBusinessDays(startDate: string, endDate: string) {
+  let count = 0;
+  for (let d = DateTime.fromISO(startDate); d <= DateTime.fromISO(endDate); d = d.plus({ days: 1 })) {
+    if (d.weekday <= 5) count += 1;
+  }
+  return count;
+}
+
+/** "Jul 12 - Jul 19, 2026", or "May 2, 2026" for one day. */
+export function formatRequestDates(startDate: string, endDate: string) {
+  const s = DateTime.fromISO(startDate);
+  const e = DateTime.fromISO(endDate);
+  return startDate === endDate ? e.toFormat('LLL d, yyyy') : `${s.toFormat('LLL d')} - ${e.toFormat('LLL d, yyyy')}`;
+}
+
+/** Fit the server's row into this app's request card. */
+export function toTimeOffRequest(t: ServerTimeOff, now = Date.now()): TimeOffRequest {
+  const type = LEAVE_IN[t.type] ?? 'Other';
+  const days = DateTime.fromISO(t.endDate).diff(DateTime.fromISO(t.startDate), 'days').days + 1;
+  const status = STATUS_IN[t.status];
+  return {
+    id: t.id,
+    type,
+    title: t.source === 'ADMIN' ? 'Time off (added by your manager)' : `${type === 'Other' ? 'Time Off' : type} Request`,
+    dates: formatRequestDates(t.startDate, t.endDate),
+    duration: `${days} ${days === 1 ? 'Day' : 'Days'}`,
+    businessDays: countBusinessDays(t.startDate, t.endDate),
+    status,
+    approver: t.decidedBy ?? undefined,
+    submissionDate: t.createdAt.slice(0, 10),
+    notes: t.notes || undefined,
+    decisionNote: t.decisionNote || undefined,
+    // Same rule as the server: pending, or approved from this app and not started yet.
+    canCancel: t.status === 'PENDING' || (t.status === 'APPROVED' && t.source === 'WORKER_APP' && new Date(t.startUtc).getTime() > now),
+  };
+}
+
+export async function fetchTimeOff(): Promise<TimeOffRequest[]> {
+  const { requests } = await call<{ requests: ServerTimeOff[] }>('/me/time-off');
+  return requests.map((r) => toTimeOffRequest(r));
+}
+
+/** Ask for time off. It's pending until a manager approves it in the admin dashboard. */
+export async function requestTimeOff(type: LeaveType, startDate: string, endDate: string, notes: string) {
+  const created = await call<ServerTimeOff>('/me/time-off', { method: 'POST', json: { type: LEAVE_OUT[type], startDate, endDate, notes } });
+  return toTimeOffRequest(created);
+}
+
+export async function cancelTimeOff(id: string) {
+  return toTimeOffRequest(await call<ServerTimeOff>(`/me/time-off/${encodeURIComponent(id)}/cancel`, { method: 'POST' }));
+}
+
+// ---------- alerts ----------
+
+export interface ServerAlert {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  read: boolean;
+  createdAt: string;
+}
+
+/** "Just now", "15m ago", "3h ago", "Yesterday", or a date. */
+export function relativeTime(iso: string, now = Date.now()) {
+  const mins = Math.floor((now - new Date(iso).getTime()) / 60_000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m ago`;
+  if (mins < 24 * 60) return `${Math.floor(mins / 60)}h ago`;
+  if (mins < 48 * 60) return 'Yesterday';
+  return DateTime.fromISO(iso).toFormat('LLL d');
+}
+
+/** Fit an alert into this app's notification card, with a button to the right screen. */
+export function toNotification(a: ServerAlert, now = Date.now()): Notification {
+  const timeOff = a.kind.startsWith('TIME_OFF');
+  return {
+    id: a.id,
+    type: a.kind === 'TIME_OFF_APPROVED' ? 'approval' : a.kind === 'OPEN' ? 'reminder' : 'update',
+    title: a.title,
+    message: a.body,
+    time: relativeTime(a.createdAt, now),
+    unread: !a.read,
+    action: timeOff
+      ? { label: 'View Requests', type: 'view', targetScreen: 'time-off' }
+      : { label: 'View Schedule', type: 'open', targetScreen: 'schedule' },
+  };
+}
+
+export async function fetchAlerts(): Promise<Notification[]> {
+  const { alerts } = await call<{ alerts: ServerAlert[] }>('/me/alerts?limit=50');
+  return alerts.map((a) => toNotification(a));
+}
+
+export const markAlertRead = (id: string) => call<ServerAlert>(`/me/alerts/${encodeURIComponent(id)}/read`, { method: 'POST', json: { read: true } });
+export const markAllAlertsRead = () => call<{ marked: number }>('/me/alerts/read-all', { method: 'POST' });
+
+// ---------- profile ----------
+
+export interface Profile {
+  name: string;
+  email: string;
+  phone: string;
+  organizationName: string;
+  /** The Notifications switch: when off, new alerts arrive already read. */
+  alertsEnabled: boolean;
+}
+
+export const fetchProfile = () => call<Profile>('/me/profile');
+export const updateProfile = (patch: { phone?: string; alertsEnabled?: boolean }) => call<Profile>('/me/profile', { method: 'PATCH', json: patch });

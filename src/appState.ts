@@ -70,6 +70,7 @@ export const BALANCE_LIMITS: Record<LeaveType, number> = {
   Sick: 10,
   Personal: 5,
   Bereavement: 5,
+  Other: 0,
 };
 
 export function createDefaultAppState(): PersistedState {

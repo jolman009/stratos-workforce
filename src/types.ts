@@ -1,5 +1,5 @@
 export type Screen = 'login' | 'dashboard' | 'history' | 'schedule' | 'time-off' | 'new-request' | 'alerts' | 'profile' | 'request-submitted';
-export type LeaveType = 'Vacation' | 'Sick' | 'Personal' | 'Bereavement';
+export type LeaveType = 'Vacation' | 'Sick' | 'Personal' | 'Bereavement' | 'Other';
 
 export interface LoginFormState {
   employeeId: string;
@@ -48,10 +48,15 @@ export interface TimeOffRequest {
   dates: string;
   duration: string;
   businessDays: number;
-  status: 'Pending' | 'Approved' | 'Rejected';
+  status: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled';
+  /** Who approved or denied it. */
   approver?: string;
   submissionDate: string;
   notes?: string;
+  /** The manager's note with the decision. */
+  decisionNote?: string;
+  /** The worker can still withdraw it. */
+  canCancel?: boolean;
 }
 
 export interface Notification {

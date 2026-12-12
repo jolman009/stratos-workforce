@@ -47,7 +47,7 @@ Week 1 to Week 2
 ### Scope
 
 - [ ] Split `StratosApp.tsx` into feature modules and route-oriented screens
-- [ ] Introduce a front-end API service and feature hooks for clock, time off, notifications, profile, and schedule
+- [ ] Introduce a front-end API service and feature hooks for clock, time off, notifications, profile, and schedule (API service done in `src/api/admin.ts`; hooks not split out yet)
 - [x] Add server-side request validation for all targeted endpoints
 - [x] Add API tests for profile, settings, auth, and shift swap flows
 - [x] Standardize error handling and user feedback states
@@ -65,6 +65,9 @@ Week 1 to Week 2
 - [x] Mutation failures produce understandable user-facing feedback
 
 ### Phase 1 Assessment Notes
+
+- **Dec 2026: the app now runs on the admin dashboard (schedule-me-now).** Sign-in, shifts and clock in/out moved first; time off requests, alerts and the profile followed. Time off is pending until an admin approves or denies it on the dashboard's Time off page, and only approved time off blocks scheduling. Alerts are the worker's real inbox (shift changes and time-off decisions). Workers can change their phone number and the notifications switch; name and email stay with the admin. The local demo server and browser-storage fallback are no longer used for any of these.
+- Still open for Phase 1: splitting `StratosApp.tsx` into feature modules and hooks. Shift swaps stay a Phase 2 workflow; the button now says so instead of faking a draft.
 
 - `StratosApp.tsx` still owns most screen rendering and orchestration logic, so the front-end architecture work is only partially complete.
 - Alerts and profile rendering have been extracted into dedicated screen modules, which reduces some top-level UI ownership without finishing the full screen split.
