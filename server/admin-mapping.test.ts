@@ -168,3 +168,24 @@ console.log('Admin mapping tests passed.');
   assert.equal(alert('PICKUP_DENIED')?.targetScreen, 'shift-changes');
   assert.equal(alert('CALLOUT')?.targetScreen, 'schedule');
 }
+
+// ---------- time-off details (Phase 2 step 2) ----------
+{
+  const tz = 'America/Chicago';
+  const shift = { id: 's1', name: 'Morning', localDate: '2026-12-22', startUtc: '2026-12-22T13:00:00Z', endUtc: '2026-12-22T21:00:00Z', assignmentId: 'a1' };
+  const approved = toTimeOffRequest({ ...base, status: 'APPROVED', decidedAt: '2026-12-13T15:00:00Z', decidedBy: 'Opal Owner', shifts: [shift] }, NOW, tz);
+  assert.equal(approved.source, 'app');
+  assert.equal(approved.submittedAt, base.createdAt);
+  assert.equal(approved.decidedAt, '2026-12-13T15:00:00Z');
+  assert.equal(approved.cancelledAt, undefined);
+  assert.deepEqual(approved.scheduledShifts, [{ id: 's1', name: 'Morning', day: 'TUE', date: 'Dec 22', time: '07:00 AM - 03:00 PM', startUtc: shift.startUtc, assignmentId: 'a1' }]);
+
+  const cancelled = toTimeOffRequest({ ...base, status: 'CANCELLED', cancelledAt: '2026-12-14T10:00:00Z' }, NOW, tz);
+  assert.equal(cancelled.cancelledAt, '2026-12-14T10:00:00Z');
+  assert.deepEqual(cancelled.scheduledShifts, [], 'no shifts listed when the server sends none (create/cancel replies)');
+  assert.equal(toTimeOffRequest({ ...base, source: 'ADMIN' }, NOW).source, 'manager');
+
+  // A time-off decision alert opens that exact request.
+  const decision = toNotification({ id: 'a9', kind: 'TIME_OFF_DENIED', timeOffId: 't1', title: '', body: '', read: false, createdAt: '2026-12-12T17:45:00Z' }, NOW);
+  assert.deepEqual(decision.action, { label: 'View Request', type: 'view', targetScreen: 'time-off-detail', targetId: 't1' });
+}

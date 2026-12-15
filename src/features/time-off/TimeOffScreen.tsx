@@ -4,18 +4,24 @@ import Layout from '../../components/Layout';
 import { BalanceCard, RequestItem } from '../../components/TimeOff';
 import { BALANCE_LIMITS } from '../../appState';
 import { Screen, User } from '../../types';
-import type { TimeOffController } from './useTimeOff';
+import { statusLabel } from '../../components/TimeOff';
+import { TIME_OFF_FILTERS, filterRequests, type TimeOffController } from './useTimeOff';
 
 interface TimeOffScreenProps {
   banner?: ReactNode;
   onNavigate: (screen: Screen) => void;
-  timeOff: Pick<TimeOffController, 'balances' | 'requests' | 'lastSubmitted' | 'cancel'>;
+  timeOff: Pick<TimeOffController, 'balances' | 'requests' | 'lastSubmitted' | 'cancel' | 'select' | 'filter' | 'setFilter'>;
   user: User;
 }
 
-/** Time Off: balances and the worker's requests with their status. */
+/** Time Off: balances and the worker's requests, filtered by status. Tap a request for its details. */
 export function TimeOffScreen({ banner, onNavigate, timeOff, user }: TimeOffScreenProps) {
-  const { balances, requests, lastSubmitted, cancel } = timeOff;
+  const { balances, requests, lastSubmitted, cancel, select, filter, setFilter } = timeOff;
+  const { shown, counts } = filterRequests(requests, filter);
+  const open = (id: string) => {
+    select(id);
+    onNavigate('time-off-detail');
+  };
 
   return (
     <Layout currentScreen="time-off" onNavigate={onNavigate} user={user} title="Time Off" banner={banner}>
@@ -40,14 +46,30 @@ export function TimeOffScreen({ banner, onNavigate, timeOff, user }: TimeOffScre
             <h3 className="font-headline text-2xl font-bold text-on-surface tracking-tight">Recent Requests</h3>
             <p className="text-on-surface-variant text-sm font-medium">Tracking your upcoming and past absences</p>
           </div>
-          <button type="button" onClick={() => onNavigate('request-submitted')} className="text-primary font-bold text-sm hover:underline transition-all" disabled={!lastSubmitted}>
-            {lastSubmitted ? 'Latest Submission' : 'No recent submission'}
-          </button>
+          {lastSubmitted && (
+            <button type="button" onClick={() => open(lastSubmitted.id)} className="text-primary font-bold text-sm hover:underline transition-all">
+              Latest Submission
+            </button>
+          )}
+        </div>
+        <div role="group" aria-label="Show requests" className="flex gap-2 overflow-x-auto no-scrollbar pb-2 mb-4">
+          {TIME_OFF_FILTERS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={filter === f}
+              onClick={() => setFilter(f)}
+              className={`shrink-0 px-4 py-2 rounded-full text-sm font-bold transition-colors ${filter === f ? 'bg-primary text-on-primary' : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'}`}
+            >
+              {f === 'All' ? 'All' : statusLabel(f)} <span className="opacity-70">{counts[f]}</span>
+            </button>
+          ))}
         </div>
         <div className="space-y-4">
           {requests.length === 0 && <p className="text-sm text-on-surface-variant">No time off yet. Requests you send appear here with their status.</p>}
-          {requests.map((request) => (
-            <RequestItem key={request.id} request={request} onCancel={cancel} />
+          {requests.length > 0 && shown.length === 0 && <p className="text-sm text-on-surface-variant">No {statusLabel(filter as Exclude<typeof filter, 'All'>).toLowerCase()} requests.</p>}
+          {shown.map((request) => (
+            <RequestItem key={request.id} request={request} onCancel={cancel} onOpen={(r) => open(r.id)} />
           ))}
         </div>
       </section>

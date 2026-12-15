@@ -7,11 +7,13 @@ interface RequestSubmittedScreenProps {
   banner?: ReactNode;
   lastSubmitted: TimeOffRequest | null;
   onNavigate: (screen: Screen) => void;
+  /** Open the request just sent. */
+  onViewStatus: () => void;
   user: User;
 }
 
 /** Shown right after a time-off request is sent. */
-export function RequestSubmittedScreen({ banner, lastSubmitted, onNavigate, user }: RequestSubmittedScreenProps) {
+export function RequestSubmittedScreen({ banner, lastSubmitted, onNavigate, onViewStatus, user }: RequestSubmittedScreenProps) {
   return (
     <Layout currentScreen="dashboard" onNavigate={onNavigate} user={user} title="Request Submitted" showBottomBar={false} banner={banner}>
       <div className="relative overflow-hidden bg-surface-container-low rounded-xl p-8 md:p-16 text-center">
@@ -26,7 +28,7 @@ export function RequestSubmittedScreen({ banner, lastSubmitted, onNavigate, user
             {lastSubmitted ? <>Your request for <span className="font-bold text-on-surface">{lastSubmitted.type} ({lastSubmitted.dates})</span> has been sent to your manager for approval.</> : 'Your latest request has been sent to your manager for approval.'}
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full max-w-md">
-            <button type="button" onClick={() => onNavigate('time-off')} className="flex items-center justify-center gap-2 bg-primary text-white font-semibold py-4 px-8 rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-[0px_20px_40px_rgba(7,30,39,0.06)]">
+            <button type="button" onClick={onViewStatus} className="flex items-center justify-center gap-2 bg-primary text-white font-semibold py-4 px-8 rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-[0px_20px_40px_rgba(7,30,39,0.06)]">
               <Eye size={20} />
               View Status
             </button>

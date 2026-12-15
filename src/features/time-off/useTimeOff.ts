@@ -40,27 +40,49 @@ interface UseTimeOffOptions {
   feedback: Pick<Feedback, 'showError' | 'showNotice' | 'clearError'>;
   /** Called after a request is sent, e.g. to show the "Request Submitted" screen. */
   onSubmitted?: (request: TimeOffRequest) => void;
+  /** The business's time zone, for the times of shifts during time off. */
+  tz?: string;
+}
+
+/** The status filters on the Time Off screen. */
+export const TIME_OFF_FILTERS = ['All', 'Pending', 'Approved', 'Rejected', 'Cancelled'] as const;
+export type TimeOffFilter = (typeof TIME_OFF_FILTERS)[number];
+
+/** Requests matching a filter, and how many there are for each filter (for the chips). */
+export function filterRequests(requests: TimeOffRequest[], filter: TimeOffFilter) {
+  const counts = Object.fromEntries(TIME_OFF_FILTERS.map((f) => [f, f === 'All' ? requests.length : requests.filter((r) => r.status === f).length])) as Record<
+    TimeOffFilter,
+    number
+  >;
+  return { shown: filter === 'All' ? requests : requests.filter((r) => r.status === filter), counts };
 }
 
 /** Time-off requests. They go to the admin dashboard and stay Pending until a manager decides. */
-export function useTimeOff({ feedback, onSubmitted }: UseTimeOffOptions) {
+export function useTimeOff({ feedback, onSubmitted, tz }: UseTimeOffOptions) {
   const { showError, showNotice, clearError } = feedback;
   const [requests, setRequests] = useState<TimeOffRequest[]>([]);
   const [form, setForm] = useState<TimeOffFormState>(DEFAULT_TIME_OFF_FORM);
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [lastSubmittedId, setLastSubmittedId] = useState<string | null>(null);
+  /** The request open on the detail screen. */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<TimeOffFilter>('All');
 
   const balances = computeBalances(requests);
   const lastSubmitted = requests.find((r) => r.id === lastSubmittedId) ?? null;
+  const selected = requests.find((r) => r.id === selectedId) ?? null;
 
-  const refresh = useCallback(async () => {
-    try {
-      setRequests(await fetchTimeOff());
-    } catch (error) {
-      showError('Could not load your time off.', error);
-    }
-  }, [showError]);
+  const refresh = useCallback(
+    async (zone = tz) => {
+      try {
+        setRequests(await fetchTimeOff(zone));
+      } catch (error) {
+        showError('Could not load your time off.', error);
+      }
+    },
+    [showError, tz],
+  );
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -79,6 +101,8 @@ export function useTimeOff({ feedback, onSubmitted }: UseTimeOffOptions) {
       setLastSubmittedId(created.id);
       setForm(DEFAULT_TIME_OFF_FORM);
       onSubmitted?.(created);
+      // Reload so the new request lists any of my shifts during it.
+      void refresh();
     } catch (error) {
       // Stay on the form so nothing typed is lost (e.g. overlapping days).
       setFormError(error instanceof Error ? error.message : 'Could not submit the request.');
@@ -91,7 +115,8 @@ export function useTimeOff({ feedback, onSubmitted }: UseTimeOffOptions) {
     clearError();
     try {
       const updated = await cancelTimeOff(request.id);
-      setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      // Cancelled time off no longer lists the shifts during it.
+      setRequests((prev) => prev.map((r) => (r.id === updated.id ? { ...updated, scheduledShifts: [] } : r)));
       showNotice(`Your ${request.type.toLowerCase()} request (${request.dates}) was cancelled.`);
     } catch (error) {
       showError('Could not cancel the request.', error);
@@ -102,11 +127,29 @@ export function useTimeOff({ feedback, onSubmitted }: UseTimeOffOptions) {
   const reset = () => {
     setRequests([]);
     setLastSubmittedId(null);
+    setSelectedId(null);
+    setFilter('All');
     setForm(DEFAULT_TIME_OFF_FORM);
     setFormError('');
   };
 
-  return { requests, balances, form, setForm, formError, isSubmitting, lastSubmitted, refresh, submit, cancel, reset };
+  return {
+    requests,
+    balances,
+    form,
+    setForm,
+    formError,
+    isSubmitting,
+    lastSubmitted,
+    selected,
+    select: setSelectedId,
+    filter,
+    setFilter,
+    refresh,
+    submit,
+    cancel,
+    reset,
+  };
 }
 
 export type TimeOffController = ReturnType<typeof useTimeOff>;

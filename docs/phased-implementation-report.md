@@ -88,8 +88,8 @@ Week 1 to Week 2
 
 ### Delivery plan (one pair of PRs per step: admin dashboard + this app)
 
-1. **Shift pickup, swap and call-out** (in review). See the notes below.
-2. Time-off request detail views for every status (pending, approved, rejected, cancelled).
+1. **Shift pickup, swap and call-out** (done, Dec 15). See the notes below.
+2. **Time-off request detail views for every status** (in review). See the notes below.
 3. Clock history with real session details (each clock-in, breaks, and the shift it belonged to).
 4. Notification filters, read states and deep links to the exact shift or request.
 5. Search, filter and sort for the schedule and history.
@@ -100,6 +100,14 @@ Week 1 to Week 2
 - **Pick up:** the Shift Changes screen (from the Schedule) lists shifts in the next two weeks that still need people. Asking runs the same checks as an admin's assignment (double-booking, rest, time off, availability, hours), then waits for an admin on the dashboard's new Shift requests page. When a shift fills up, other pickup requests for it are closed automatically.
 - **Swap:** tap one of your shifts, then Swap with a coworker, and choose one of their shifts. The coworker accepts or declines in their app; then an admin approves or denies. Approval re-runs the scheduling checks in both directions.
 - Alerts about open shifts, pickups and swaps open the Shift Changes screen.
+
+### Step 2 notes: time-off request details
+
+- The Time Off screen filters requests by status (All, Pending, Approved, Denied, Cancelled), with a count on each.
+- Tapping a request opens its detail screen: dates, length, weekdays, what it does to the balance, and a history (asked, approved or denied by whom and when with the manager's note, cancelled when). Pending ones say they're waiting for the manager.
+- Pending or approved time off lists the worker's shifts during it, because approving doesn't take them off those shifts. The same warning shows on the request card.
+- Cancelling asks to confirm first. "View Status" after sending a request, and a time-off decision alert, open that exact request.
+- The admin server now records when a request was cancelled (`cancelledAt`) and sends the shifts during each request.
 
 ### Timeline
 
