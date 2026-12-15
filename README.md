@@ -34,6 +34,14 @@ Sign-in, shifts, clocking in/out, time off, alerts and profile come from the adm
 - Only the dark-mode preference stays on the device. The shift swap button says swaps aren't available yet (Phase 2).
 - The local Express + SQLite server in `server/` is no longer used by the app; it's kept for its API tests until it's removed.
 
+## Code layout
+
+- `src/StratosApp.tsx`: the app shell (sign-in, which screen is showing, keeping data fresh).
+- `src/features/<feature>/`: one folder per feature (`auth`, `clock`, `schedule`, `time-off`, `notifications`, `profile`), each with a `use…` hook for its data and actions and its screens.
+- `src/api/admin.ts`: every call to the admin dashboard, and the conversions from its data to this app's.
+- `src/lib/`: shared helpers (feedback banner, navigation, polling, dark-mode preference, formatting).
+- `src/components/`: shared UI pieces (layout, cards).
+
 ## Planning
 
 The implementation roadmap lives in [docs/phased-implementation-report.md](docs/phased-implementation-report.md).

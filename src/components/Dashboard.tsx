@@ -126,17 +126,20 @@ export function ProgressCard({ progress }: { progress: number }) {
   );
 }
 
-export function ComplianceCard() {
+/** Where clock-ins go. (Replaces a placeholder "timesheet pending" card that had no real data behind it.) */
+export function TimesheetCard({ onViewHistory }: { onViewHistory: () => void }) {
   return (
     <div className="bg-white rounded-xl p-6 flex items-center gap-6 border-l-4 border-primary shadow-sm">
       <div className="p-3 bg-surface-container-highest rounded-xl text-primary">
         <Info size={24} />
       </div>
       <div>
-        <h5 className="font-headline font-bold text-on-surface">Weekly Compliance</h5>
-        <p className="text-sm text-on-surface-variant">Your timesheet for last week is pending approval.</p>
+        <h5 className="font-headline font-bold text-on-surface">Your Timesheet</h5>
+        <p className="text-sm text-on-surface-variant">Every clock-in and break goes straight to your manager, timed by the server.</p>
       </div>
-      <button className="ml-auto text-primary font-bold text-sm hover:underline">Review</button>
+      <button type="button" onClick={onViewHistory} className="ml-auto text-primary font-bold text-sm hover:underline">
+        Review
+      </button>
     </div>
   );
 }

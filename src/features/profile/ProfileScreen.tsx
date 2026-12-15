@@ -1,7 +1,7 @@
 import { ReactNode } from 'react';
 import { Badge, Bell, ChevronRight, LogOut, Mail, Moon, Phone, Settings } from 'lucide-react';
-import Layout from '../components/Layout';
-import { AppSettings, Screen, User } from '../types';
+import Layout from '../../components/Layout';
+import { AppSettings, Screen, User } from '../../types';
 
 interface ProfileScreenProps {
   banner?: ReactNode;
