@@ -206,6 +206,44 @@ Week 6 to Week 8
 - Managers can review and act on employee requests end to end
 - Decision history is stored and visible
 
+### Decisions (Dec 15)
+
+- **Manager tools live on the Schedule Me Now admin website**, which already has the time-off and shift-request approval pages. This phone app stays for workers; it only changes where workers see the result (for example, an alert that a punch was fixed).
+- **Roles stay as they are: admin and worker.** Every admin can approve, fix punches and change settings. A separate Manager role is out of scope.
+- **Out of scope for now:** a manager mode in this app, escalation chains, and multi-level approvals.
+
+### What already exists (no work needed)
+
+- Approve or deny time off and shift requests, with a note, on the admin site (Time off and Shift requests pages).
+- An audit log entry for every admin change, shown on the Activity page (latest 200, no filters).
+- Coverage on the Schedule page (open, unfilled shifts are marked).
+- Admin vs worker checks on every admin API.
+
+### Delivery plan (one step at a time; admin site first, this app where workers see it)
+
+1. **Fix clock punches.**
+   - Admin server: add, change or delete a punch, with a required reason. The server checks the order still makes sense (in, breaks, out; no overlaps; nothing in the future).
+   - Each fix is stored on the punch (who, when, why), written to the audit log with before and after, and sends the worker an alert.
+   - Admin site: a "Fix" button on each clock-in on the Time punches page, and a quick "Add missing clock-out" for anyone still clocked in well after their shift ended.
+   - This app: the clock-in's detail screen says "Fixed by <admin>: <reason>", and the alert opens that clock-in.
+2. **Needs-attention queue.**
+   - One admin page listing everything waiting: pending time off, pickups and swaps waiting for an admin, missed clock-outs, and open shifts in the next 7 days.
+   - A count badge in the top menu that refreshes on its own.
+   - Approve or deny from the list, or jump to the item.
+3. **Activity log filters and per-item history.**
+   - Filter the Activity page by person, type of change and dates, with "Load more" instead of a fixed 200.
+   - A "History" section on each time-off request, shift request and clock-in, showing every decision and change made to it.
+4. **Schedule by person.**
+   - A third view on the Schedule page (Week, Month, People): one row per worker, one column per day.
+   - Each row shows the worker's shifts, approved time off and weekly hours. Overtime and double-bookings are flagged, and open shifts get a row of their own.
+
+### Phase 3 success checks
+
+- An admin can fix a forgotten clock-out in under a minute, and the worker sees the corrected hours and the reason.
+- Nothing waiting for an admin is more than one click from the top menu.
+- For any request or clock-in, an admin can see who changed it, when and why.
+- An admin can spot an overworked or unscheduled worker in the People view at a glance.
+
 ## Phase 4: Data Model and Production Hardening
 
 ### Timeline
