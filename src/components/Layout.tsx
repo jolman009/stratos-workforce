@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { Home, Calendar, User, Bell, History, CalendarOff } from 'lucide-react';
 import { Screen } from '../types';
 import { motion } from 'motion/react';
+import { BrandMark } from './Brand';
 
 interface LayoutProps {
   children: ReactNode;
@@ -23,7 +24,7 @@ export default function Layout({
   currentScreen, 
   onNavigate, 
   user, 
-  title = "Workforce Pro",
+  title = "Schedule Me Now",
   showTopBar = true,
   showBottomBar = true
 }: LayoutProps) {
@@ -41,6 +42,7 @@ export default function Layout({
       {showTopBar && (
         <header className="fixed top-0 w-full z-50 bg-white/70 backdrop-blur-xl border-b border-white/20 px-6 py-4 flex justify-between items-center">
           <div className="flex items-center gap-3">
+            <BrandMark size={32} />
             {user && (
               <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-primary/10">
                 <img src={user.photoUrl} alt="Profile" className="w-full h-full object-cover" referrerPolicy="no-referrer" />

@@ -4,6 +4,8 @@
 
 # Stratos Workforce
 
+The team app for **Schedule Me Now**: it uses the same logo, icons and colours (originals in `docs/brand/`).
+
 Workforce scheduling, clock tracking, notifications, and time-off management built with React, Vite, and a local Express + SQLite API.
 
 ## Run Locally

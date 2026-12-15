@@ -1,5 +1,6 @@
 import { FormEvent, ReactNode, useState } from 'react';
-import { Badge, BadgeCheck, ChevronRight, Shield } from 'lucide-react';
+import { Badge, ChevronRight, Shield } from 'lucide-react';
+import { BrandMark, BrandName } from '../../components/Brand';
 import { ADMIN_URL } from '../../api/admin';
 import { DEFAULT_LOGIN_FORM } from '../../appState';
 
@@ -34,10 +35,8 @@ export function LoginScreen({ banner, error: serverError, isSigningIn, onSignIn 
       <main className="w-full max-w-[440px] z-10">
         <div className="flex flex-col items-start mb-12">
           <div className="flex items-center gap-3 mb-8">
-            <div className="w-10 h-10 bg-primary flex items-center justify-center rounded-xl">
-              <BadgeCheck className="text-white" size={24} />
-            </div>
-            <span className="font-headline font-extrabold text-xl tracking-[0.2em] text-primary uppercase">Stratos</span>
+            <BrandMark size={48} />
+            <BrandName className="font-headline font-extrabold text-2xl tracking-tight text-on-surface" />
           </div>
           <h1 className="font-headline font-bold text-[3.5rem] leading-[1.1] tracking-tight text-on-surface mb-2">
             Welcome <br />Back
