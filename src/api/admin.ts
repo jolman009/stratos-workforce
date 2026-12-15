@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { DateTime } from 'luxon';
-import type { ClockState, LeaveType, Notification, Shift, TimeOffRequest, User } from '../types';
+import type { ClockState, LeaveType, Notification, OpenShift, Shift, ShiftChangeRequest, ShiftChangeStatus, ShiftSummary, SwapOption, TimeOffRequest, User } from '../types';
 
 /**
  * Talks to the admin dashboard (schedule-me-now). That app owns the real data: accounts,
@@ -366,19 +366,25 @@ export function relativeTime(iso: string, now = Date.now()) {
   return DateTime.fromISO(iso).toFormat('LLL d');
 }
 
+/** Alerts about pickups, swaps and open shifts open the Shift Changes screen. */
+const SHIFT_CHANGE_KINDS = /^(OPEN|PICKUP_|SWAP_)/;
+
 /** Fit an alert into this app's notification card, with a button to the right screen. */
 export function toNotification(a: ServerAlert, now = Date.now()): Notification {
   const timeOff = a.kind.startsWith('TIME_OFF');
+  const shiftChange = SHIFT_CHANGE_KINDS.test(a.kind);
   return {
     id: a.id,
-    type: a.kind === 'TIME_OFF_APPROVED' ? 'approval' : a.kind === 'OPEN' ? 'reminder' : 'update',
+    type: a.kind === 'TIME_OFF_APPROVED' ? 'approval' : a.kind === 'OPEN' || a.kind === 'SWAP_REQUEST' ? 'reminder' : 'update',
     title: a.title,
     message: a.body,
     time: relativeTime(a.createdAt, now),
     unread: !a.read,
     action: timeOff
       ? { label: 'View Requests', type: 'view', targetScreen: 'time-off' }
-      : { label: 'View Schedule', type: 'open', targetScreen: 'schedule' },
+      : shiftChange
+        ? { label: a.kind === 'OPEN' ? 'View Open Shifts' : a.kind === 'SWAP_REQUEST' ? 'Answer Request' : 'View Shift Changes', type: 'view', targetScreen: 'shift-changes' }
+        : { label: 'View Schedule', type: 'open', targetScreen: 'schedule' },
   };
 }
 
@@ -389,6 +395,115 @@ export async function fetchAlerts(): Promise<Notification[]> {
 
 export const markAlertRead = (id: string) => call<ServerAlert>(`/me/alerts/${encodeURIComponent(id)}/read`, { method: 'POST', json: { read: true } });
 export const markAllAlertsRead = () => call<{ marked: number }>('/me/alerts/read-all', { method: 'POST' });
+
+// ---------- shift changes: pickups, swaps and call-outs ----------
+
+interface ServerShift {
+  id: string;
+  name: string;
+  localDate: string;
+  startUtc: string;
+  endUtc: string;
+}
+
+/** One row of GET /api/me/shift-requests. */
+export interface ServerShiftRequest {
+  id: string;
+  type: 'PICKUP' | 'SWAP';
+  status: 'WAITING_FOR_COWORKER' | 'PENDING' | 'APPROVED' | 'DENIED' | 'DECLINED' | 'CANCELLED';
+  requester: { id: string; name: string };
+  /** What the requester gets: the open shift, or the coworker's shift. */
+  shift: ServerShift;
+  /** Swap only: the requester's own shift (null if it was removed). */
+  giveShift?: ServerShift | null;
+  coworker: { id: string; name: string } | null;
+  note: string;
+  decidedBy: string | null;
+  decisionNote: string;
+  direction: 'OUTGOING' | 'INCOMING';
+  canCancel: boolean;
+  canRespond: boolean;
+}
+
+const CHANGE_STATUS: Record<ServerShiftRequest['status'], ShiftChangeStatus> = {
+  WAITING_FOR_COWORKER: 'Waiting for coworker',
+  PENDING: 'Pending',
+  APPROVED: 'Approved',
+  DENIED: 'Denied',
+  DECLINED: 'Declined',
+  CANCELLED: 'Cancelled',
+};
+
+/** A shift's day, date and hours in the business's time zone. */
+export function toShiftSummary(s: ServerShift, tz: string): ShiftSummary {
+  const start = dayParts(s.startUtc, tz);
+  return { id: s.id, name: s.name, day: start.day, date: start.date, time: `${start.time} - ${dayParts(s.endUtc, tz).time}`, startUtc: s.startUtc };
+}
+
+/**
+ * Fit a pickup or swap request into this app's shape. For a swap a coworker asked me for,
+ * "gives" and "gets" are from my side: I give my shift (their `shift`) and get theirs.
+ */
+export function toShiftChangeRequest(r: ServerShiftRequest, tz: string): ShiftChangeRequest {
+  const incoming = r.direction === 'INCOMING';
+  const summary = (s: ServerShift | null | undefined) => (s ? toShiftSummary(s, tz) : null);
+  const title =
+    r.type === 'PICKUP'
+      ? `Pick up ${r.shift.name}`
+      : incoming
+        ? `${r.requester.name} wants to swap with you`
+        : `Swap with ${r.coworker?.name ?? 'a coworker'}`;
+  return {
+    id: r.id,
+    type: r.type === 'PICKUP' ? 'Pickup' : 'Swap',
+    status: CHANGE_STATUS[r.status],
+    direction: incoming ? 'incoming' : 'outgoing',
+    title,
+    gives: r.type === 'PICKUP' ? null : incoming ? summary(r.shift) : summary(r.giveShift),
+    gets: r.type === 'PICKUP' ? summary(r.shift) : incoming ? summary(r.giveShift) : summary(r.shift),
+    note: r.note || undefined,
+    decisionNote: r.decisionNote || undefined,
+    decidedBy: r.decidedBy ?? undefined,
+    canCancel: r.canCancel,
+    canRespond: r.canRespond,
+  };
+}
+
+/** Open shifts in the next two weeks I could ask to pick up. */
+export async function fetchOpenShifts(tz: string): Promise<OpenShift[]> {
+  const { shifts } = await call<{ shifts: (ServerShift & { spotsOpen: number; myRequestId: string | null })[] }>('/me/open-shifts');
+  return shifts.map((s) => ({ ...toShiftSummary(s, tz), spotsOpen: s.spotsOpen, myRequestId: s.myRequestId }));
+}
+
+export async function fetchShiftChangeRequests(tz: string): Promise<ShiftChangeRequest[]> {
+  const { requests } = await call<{ requests: ServerShiftRequest[] }>('/me/shift-requests');
+  return requests.map((r) => toShiftChangeRequest(r, tz));
+}
+
+/** Ask to pick up an open shift. It's pending until a manager approves it. */
+export const requestPickup = (shiftId: string, note = '') => call<{ id: string }>('/me/shift-requests', { method: 'POST', json: { type: 'PICKUP', shiftId, note } });
+
+/** Coworkers' shifts I could swap my shift (an assignment id from fetchUpcomingShifts) for. */
+export async function fetchSwapOptions(assignmentId: string, tz: string): Promise<SwapOption[]> {
+  const { options } = await call<{ options: { assignmentId: string; shift: ServerShift; coworker: { name: string } }[] }>(
+    `/me/swap-options?${new URLSearchParams({ assignmentId })}`,
+  );
+  return options.map((o) => ({ assignmentId: o.assignmentId, coworker: o.coworker.name, shift: toShiftSummary(o.shift, tz) }));
+}
+
+/** Ask a coworker to swap. They accept or decline first, then a manager approves. */
+export const requestSwap = (assignmentId: string, targetAssignmentId: string, note = '') =>
+  call<{ id: string }>('/me/shift-requests', { method: 'POST', json: { type: 'SWAP', assignmentId, targetAssignmentId, note } });
+
+export const cancelShiftChange = (id: string) => call<{ id: string }>(`/me/shift-requests/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+
+/** Answer a coworker's swap request. */
+export const respondToSwap = (id: string, accept: boolean) =>
+  call<{ id: string }>(`/me/shift-requests/${encodeURIComponent(id)}/${accept ? 'accept' : 'decline'}`, { method: 'POST' });
+
+/** Call out of one of my shifts. It takes effect at once and my manager is told. */
+export const callOut = (assignmentId: string, reason: string) =>
+  call<{ id: string; status: string }>(`/me/assignments/${encodeURIComponent(assignmentId)}/callout`, { method: 'POST', json: { reason } });
 
 // ---------- profile ----------
 

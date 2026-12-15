@@ -1,4 +1,4 @@
-export type Screen = 'login' | 'dashboard' | 'history' | 'schedule' | 'time-off' | 'new-request' | 'alerts' | 'profile' | 'request-submitted';
+export type Screen = 'login' | 'dashboard' | 'history' | 'schedule' | 'shift-changes' | 'time-off' | 'new-request' | 'alerts' | 'profile' | 'request-submitted';
 export type LeaveType = 'Vacation' | 'Sick' | 'Personal' | 'Bereavement' | 'Other';
 
 export interface LoginFormState {
@@ -93,4 +93,51 @@ export interface PersistedState {
   settings: AppSettings;
   clockState: ClockState;
   lastSubmittedRequestId: string | null;
+}
+
+/** A shift as the Shift Changes screens show it, in the business's time zone. */
+export interface ShiftSummary {
+  id: string;
+  name: string;
+  /** "MON" */
+  day: string;
+  /** "Dec 18" */
+  date: string;
+  /** "07:00 AM - 03:00 PM" */
+  time: string;
+  startUtc: string;
+}
+
+/** A shift that still needs people, which the worker can ask to pick up. */
+export interface OpenShift extends ShiftSummary {
+  spotsOpen: number;
+  /** Set when the worker already asked for it (the request is pending). */
+  myRequestId: string | null;
+}
+
+/** A coworker's shift the worker could swap one of theirs for. */
+export interface SwapOption {
+  assignmentId: string;
+  coworker: string;
+  shift: ShiftSummary;
+}
+
+export type ShiftChangeStatus = 'Waiting for coworker' | 'Pending' | 'Approved' | 'Denied' | 'Declined' | 'Cancelled';
+
+/** A pickup or swap request: one the worker sent, or a swap a coworker asked them for. */
+export interface ShiftChangeRequest {
+  id: string;
+  type: 'Pickup' | 'Swap';
+  status: ShiftChangeStatus;
+  direction: 'outgoing' | 'incoming';
+  title: string;
+  /** What the worker gives up in a swap (null if that shift was removed meanwhile). */
+  gives: ShiftSummary | null;
+  /** What the worker gets: the open shift, or the other person's shift in a swap. */
+  gets: ShiftSummary | null;
+  note?: string;
+  decisionNote?: string;
+  decidedBy?: string;
+  canCancel: boolean;
+  canRespond: boolean;
 }

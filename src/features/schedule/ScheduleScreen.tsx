@@ -1,24 +1,37 @@
-import { ReactNode } from 'react';
-import { Plus, Search, Settings, Timer, Users } from 'lucide-react';
+import { ReactNode, useState } from 'react';
+import { ArrowLeftRight, ChevronRight, Search, Settings, Timer, Users } from 'lucide-react';
 import Layout from '../../components/Layout';
 import { ShiftCard } from '../../components/ShiftCard';
 import { Screen, Shift, User } from '../../types';
 import type { ClockController } from '../clock/useClock';
+import { ShiftActionSheet } from '../shift-changes/ShiftActionSheet';
+import type { ShiftChangesController } from '../shift-changes/useShiftChanges';
 
 interface ScheduleScreenProps {
   banner?: ReactNode;
   clock: Pick<ClockController, 'clockState' | 'clockIn' | 'startBreak' | 'stopBreak'>;
   nextShift?: Shift;
   onNavigate: (screen: Screen) => void;
-  /** Shift swaps are a Phase 2 workflow; for now this explains that. */
-  onShiftSwap: () => void;
+  /** Swaps, call-outs and open shifts. */
+  shiftChanges: Pick<ShiftChangesController, 'busyId' | 'loadSwapOptions' | 'askSwap' | 'callOut' | 'needsAnswer' | 'openShifts'>;
   upcomingShifts: Shift[];
   user: User;
 }
 
-/** Weekly Schedule: the next shift with a clock button, then every upcoming shift. */
-export function ScheduleScreen({ banner, clock, nextShift, onNavigate, onShiftSwap, upcomingShifts, user }: ScheduleScreenProps) {
+/**
+ * Weekly Schedule: the next shift with a clock button, then every upcoming shift. Tapping a
+ * shift opens its actions (swap, call out); the Shift Changes card leads to open shifts and requests.
+ */
+export function ScheduleScreen({ banner, clock, nextShift, onNavigate, shiftChanges, upcomingShifts, user }: ScheduleScreenProps) {
   const { clockState, clockIn, startBreak, stopBreak } = clock;
+  const [selected, setSelected] = useState<Shift | null>(null);
+  const { needsAnswer, openShifts } = shiftChanges;
+  const changesHint =
+    needsAnswer > 0
+      ? `${needsAnswer} swap request${needsAnswer === 1 ? '' : 's'} waiting for your answer`
+      : openShifts.length > 0
+        ? `${openShifts.length} open shift${openShifts.length === 1 ? '' : 's'} you could pick up`
+        : 'Pick up open shifts and see your swap requests';
 
   return (
     <Layout currentScreen="schedule" onNavigate={onNavigate} user={user} title="Weekly Schedule" banner={banner}>
@@ -81,15 +94,28 @@ export function ScheduleScreen({ banner, clock, nextShift, onNavigate, onShiftSw
             </button>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => onNavigate('shift-changes')}
+          className="w-full rounded-xl p-5 flex items-center justify-between bg-primary/5 border border-primary/15 text-left hover:bg-primary/10 transition-colors"
+        >
+          <span className="flex items-center gap-3">
+            <ArrowLeftRight className="text-primary" size={22} />
+            <span>
+              <span className="block font-bold text-on-surface">Shift Changes</span>
+              <span className={`block text-xs ${needsAnswer > 0 ? 'text-error font-semibold' : 'text-on-surface-variant'}`}>{changesHint}</span>
+            </span>
+          </span>
+          <ChevronRight className="text-outline" size={20} />
+        </button>
         <div className="space-y-4">
+          {upcomingShifts.length > 0 && <p className="text-xs text-on-surface-variant">Tap a shift to swap it or call out.</p>}
           {upcomingShifts.map((shift) => (
-            <ShiftCard key={shift.id} shift={shift} variant="schedule" />
+            <ShiftCard key={shift.id} shift={shift} variant="schedule" onSelect={setSelected} />
           ))}
         </div>
       </section>
-      <button type="button" onClick={onShiftSwap} className="fixed bottom-24 right-6 w-14 h-14 bg-primary text-on-primary rounded-xl shadow-[0px_20px_40px_rgba(7,30,39,0.2)] flex items-center justify-center active:scale-90 transition-transform" aria-label="Create shift swap request">
-        <Plus size={24} />
-      </button>
+      {selected && <ShiftActionSheet shift={selected} shiftChanges={shiftChanges} onClose={() => setSelected(null)} />}
     </Layout>
   );
 }

@@ -84,6 +84,23 @@ Week 1 to Week 2
 
 ## Phase 2: Complete the Employee Workflows
 
+**Status:** In progress (started Dec 15, 2026)
+
+### Delivery plan (one pair of PRs per step: admin dashboard + this app)
+
+1. **Shift pickup, swap and call-out** (in review). See the notes below.
+2. Time-off request detail views for every status (pending, approved, rejected, cancelled).
+3. Clock history with real session details (each clock-in, breaks, and the shift it belonged to).
+4. Notification filters, read states and deep links to the exact shift or request.
+5. Search, filter and sort for the schedule and history.
+
+### Step 1 notes: shift pickup, swap and call-out
+
+- **Call out:** tap a shift on the Schedule, then Call out, and give a reason. It counts at once (like an admin's call-out): admins are emailed, the shift shows as open, the 3 best replacements get an alert, and any swap request for that shift is closed. The worker can't undo it in the app.
+- **Pick up:** the Shift Changes screen (from the Schedule) lists shifts in the next two weeks that still need people. Asking runs the same checks as an admin's assignment (double-booking, rest, time off, availability, hours), then waits for an admin on the dashboard's new Shift requests page. When a shift fills up, other pickup requests for it are closed automatically.
+- **Swap:** tap one of your shifts, then Swap with a coworker, and choose one of their shifts. The coworker accepts or declines in their app; then an admin approves or denies. Approval re-runs the scheduling checks in both directions.
+- Alerts about open shifts, pickups and swaps open the Shift Changes screen.
+
 ### Timeline
 
 Week 3 to Week 5

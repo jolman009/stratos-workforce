@@ -14,6 +14,8 @@ import { useProfile } from './features/profile/useProfile';
 import { HistoryScreen } from './features/schedule/HistoryScreen';
 import { ScheduleScreen } from './features/schedule/ScheduleScreen';
 import { useShifts } from './features/schedule/useShifts';
+import { ShiftChangesScreen } from './features/shift-changes/ShiftChangesScreen';
+import { useShiftChanges } from './features/shift-changes/useShiftChanges';
 import { NewRequestScreen } from './features/time-off/NewRequestScreen';
 import { RequestSubmittedScreen } from './features/time-off/RequestSubmittedScreen';
 import { TimeOffScreen } from './features/time-off/TimeOffScreen';
@@ -22,7 +24,7 @@ import { Notification } from './types';
 
 /**
  * The app shell: who is signed in, which screen is showing, and keeping data fresh.
- * Each feature (clock, schedule, time off, alerts, profile) keeps its own data and actions
+ * Each feature (clock, schedule, shift changes, time off, alerts, profile) keeps its own data and actions
  * in a hook under src/features/, and its screens next to it.
  */
 export default function StratosApp() {
@@ -41,13 +43,14 @@ export default function StratosApp() {
   const timeOff = useTimeOff({ feedback, onSubmitted: () => navigateTo('request-submitted') });
   const alerts = useAlerts({ feedback });
   const profile = useProfile({ feedback });
+  const shiftChanges = useShiftChanges({ feedback, tz: me?.tz, onScheduleChanged: () => me && shifts.refresh(me.tz) });
 
   /** After Supabase sign-in: check this is a worker account, then load their data. */
   const loadWorker = useCallback(async () => {
     const account = await fetchMe();
     setMe(account);
     profile.setAccount(account);
-    await Promise.all([clock.refresh(), shifts.refresh(account.tz), timeOff.refresh(), alerts.refresh(), profile.refresh(account)]);
+    await Promise.all([clock.refresh(), shifts.refresh(account.tz), timeOff.refresh(), alerts.refresh(), profile.refresh(account), shiftChanges.refresh(account.tz)]);
     // The refresh functions are stable (useCallback), so this only needs to be made once.
   }, []);
 
@@ -70,13 +73,18 @@ export default function StratosApp() {
   useLiveSync(isAuthenticated, {
     refreshAlerts: alerts.refresh,
     refreshClock: clock.refresh,
-    refreshOnReturn: () => me && shifts.refresh(me.tz),
+    refreshOnReturn: () => me && Promise.all([shifts.refresh(me.tz), shiftChanges.refresh(me.tz)]),
   });
 
   // Opening the Alerts screen always fetches the latest, without waiting for the next poll.
   useEffect(() => {
     if (isAuthenticated && currentScreen === 'alerts') void alerts.refresh();
   }, [isAuthenticated, currentScreen, alerts.refresh]);
+
+  // Same for open shifts and swap requests on the screens that show them.
+  useEffect(() => {
+    if (isAuthenticated && (currentScreen === 'shift-changes' || currentScreen === 'schedule')) void shiftChanges.refresh();
+  }, [isAuthenticated, currentScreen, shiftChanges.refresh]);
 
   const handleSignIn = async (email: string, password: string) => {
     setLoginError('');
@@ -102,6 +110,7 @@ export default function StratosApp() {
     setMe(null);
     clock.reset();
     shifts.reset();
+    shiftChanges.reset();
     timeOff.reset();
     alerts.reset();
     profile.reset();
@@ -122,9 +131,6 @@ export default function StratosApp() {
     if (notification.action?.targetScreen) navigateTo(notification.action.targetScreen);
   };
 
-  // Shift swaps aren't connected to the admin dashboard yet (Phase 2), so don't pretend to send one.
-  const handleShiftSwap = () => feedback.showNotice('Shift swaps aren’t available in the app yet. Ask your manager to swap a shift for you.');
-
   const renderScreen = () => {
     if (!isAuthenticated || currentScreen === 'login') {
       return <LoginScreen banner={banner} error={loginError} isSigningIn={isSigningIn} onSignIn={handleSignIn} />;
@@ -137,7 +143,9 @@ export default function StratosApp() {
       case 'history':
         return <HistoryScreen {...shared} shifts={shifts.shifts} />;
       case 'schedule':
-        return <ScheduleScreen {...shared} clock={clock} nextShift={shifts.nextShift} upcomingShifts={shifts.upcomingShifts} onShiftSwap={handleShiftSwap} />;
+        return <ScheduleScreen {...shared} clock={clock} nextShift={shifts.nextShift} upcomingShifts={shifts.upcomingShifts} shiftChanges={shiftChanges} />;
+      case 'shift-changes':
+        return <ShiftChangesScreen {...shared} shiftChanges={shiftChanges} />;
       case 'time-off':
         return <TimeOffScreen {...shared} timeOff={timeOff} />;
       case 'new-request':
