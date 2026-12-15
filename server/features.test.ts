@@ -122,6 +122,7 @@ console.log('Feature logic tests passed.');
     shift: null,
     lateMinutes: null,
     leftEarlyMinutes: null,
+    edit: null,
     punches: [],
     ...extra,
   });
@@ -262,7 +263,7 @@ console.log('Feature logic tests passed.');
   type C = import('../src/types').ClockSession;
   const session = (id: string, clockInAt: string, workedMinutes: number, extra: Partial<C> = {}): C => ({
     id, clockInAt, clockOutAt: clockInAt, open: false, onBreak: false, workedMinutes, breakMinutes: 0, breaks: [],
-    shift: { name: 'Front desk', startUtc: clockInAt, endUtc: clockInAt }, lateMinutes: 0, leftEarlyMinutes: 0, punches: [], ...extra,
+    shift: { name: 'Front desk', startUtc: clockInAt, endUtc: clockInAt }, lateMinutes: 0, leftEarlyMinutes: 0, edit: null, punches: [], ...extra,
   });
   const sessions = [
     session('mon', '2026-12-14T14:00:00Z', 480, { lateMinutes: 12 }),

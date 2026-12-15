@@ -183,6 +183,8 @@ export interface ClockSession {
   lateMinutes: number | null;
   /** Positive: clocked out before the shift ended. Null without a shift or while clocked in. */
   leftEarlyMinutes: number | null;
+  /** Set when a manager last fixed this clock-in on the admin site. */
+  edit: { at: string; by: string; reason: string } | null;
   /** Every tap, oldest first. */
   punches: { id: string; type: 'CLOCK_IN' | 'BREAK_START' | 'BREAK_END' | 'CLOCK_OUT'; atUtc: string }[];
 }

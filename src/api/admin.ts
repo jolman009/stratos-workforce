@@ -181,6 +181,8 @@ export interface ServerClockSession {
   lateMinutes: number | null;
   leftEarlyMinutes: number | null;
   punches?: { id: string; type: string; atUtc: string }[];
+  /** Set when an admin fixed this clock-in (newer servers only). */
+  edit?: { at: string; by: string; reason: string } | null;
 }
 
 const PUNCH_TYPES = ['CLOCK_IN', 'BREAK_START', 'BREAK_END', 'CLOCK_OUT'] as const;
@@ -198,6 +200,7 @@ export function toClockSession(s: ServerClockSession): ClockSession {
     shift: s.shift ? { name: s.shift.name, startUtc: s.shift.startUtc, endUtc: s.shift.endUtc } : null,
     lateMinutes: s.lateMinutes ?? null,
     leftEarlyMinutes: s.leftEarlyMinutes ?? null,
+    edit: s.edit ? { at: s.edit.at, by: s.edit.by, reason: s.edit.reason } : null,
     punches: (s.punches ?? [])
       .filter((p) => (PUNCH_TYPES as readonly string[]).includes(p.type))
       .map((p) => ({ id: p.id, type: p.type as ClockSession['punches'][number]['type'], atUtc: p.atUtc })),
@@ -383,6 +386,8 @@ export interface ServerAlert {
   timeOffId?: string | null;
   /** The shift it's about, when there is one. */
   shiftId?: string | null;
+  /** Punch-fix alerts: the clock-in (session id) that a manager added or fixed. */
+  punchId?: string | null;
   title: string;
   body: string;
   read: boolean;
@@ -404,7 +409,10 @@ const SHIFT_CHANGE_KINDS = /^(OPEN|PICKUP_|SWAP_)/;
 /** The worker no longer has the shift these are about, so there's nothing to point at on the Schedule. */
 const SHIFT_GONE_KINDS = new Set(['UNASSIGNED', 'CALLOUT']);
 
-/** Which filter on the Alerts screen an alert kind belongs to. */
+/** A manager added, fixed or removed one of the worker's clock-ins. */
+const PUNCH_KINDS = /^PUNCH_/;
+
+/** Which filter on the Alerts screen an alert kind belongs to. (Clock-in fixes count as Schedule.) */
 export function alertCategory(kind: string): AlertCategory {
   if (kind.startsWith('TIME_OFF')) return 'time-off';
   if (SHIFT_CHANGE_KINDS.test(kind)) return 'shift-changes';
@@ -416,7 +424,11 @@ export function toNotification(a: ServerAlert, now = Date.now()): Notification {
   const category = alertCategory(a.kind);
   const shiftId = a.shiftId ?? undefined;
   let action: Notification['action'];
-  if (category === 'time-off') {
+  if (PUNCH_KINDS.test(a.kind)) {
+    action = a.punchId
+      ? { label: 'View Clock-in', type: 'view', targetScreen: 'clock-session', targetId: a.punchId }
+      : { label: 'View Clock History', type: 'view', targetScreen: 'history' };
+  } else if (category === 'time-off') {
     action = a.timeOffId
       ? { label: 'View Request', type: 'view', targetScreen: 'time-off-detail', targetId: a.timeOffId }
       : { label: 'View Requests', type: 'view', targetScreen: 'time-off' };

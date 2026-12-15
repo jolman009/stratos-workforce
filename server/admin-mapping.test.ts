@@ -251,3 +251,22 @@ console.log('Admin mapping tests passed.');
   assert.equal(timeOff.action?.targetId, 't1');
   console.log('Alert deep link mapping tests passed.');
 }
+
+// ---------- clock-in fixes by a manager (Phase 3 step 1) ----------
+{
+  const { toClockSession, toNotification } = await import('../src/api/admin');
+  const base = { clockInAt: '2026-12-14T14:00:00Z', clockOutAt: '2026-12-14T22:00:00Z', open: false, workedMinutes: 480, breakMinutes: 0, shift: null, lateMinutes: null, leftEarlyMinutes: null };
+  assert.deepEqual(toClockSession({ ...base, id: 'p1', edit: { at: '2026-12-15T10:00:00Z', by: 'Olive Owner', reason: 'Forgot to clock out' } }).edit, {
+    at: '2026-12-15T10:00:00Z',
+    by: 'Olive Owner',
+    reason: 'Forgot to clock out',
+  });
+  assert.equal(toClockSession({ ...base, id: 'p2' }).edit, null, 'older servers send no edit');
+
+  const alert = (kind: string, punchId: string | null) => toNotification({ id: kind, kind, title: '', body: '', read: false, createdAt: '2026-12-15T10:00:00Z', punchId });
+  assert.deepEqual(alert('PUNCH_FIXED', 'p1').action, { label: 'View Clock-in', type: 'view', targetScreen: 'clock-session', targetId: 'p1' });
+  assert.equal(alert('PUNCH_ADDED', 'p9').action?.targetId, 'p9');
+  assert.deepEqual(alert('PUNCH_REMOVED', null).action, { label: 'View Clock History', type: 'view', targetScreen: 'history' });
+  assert.equal(alert('PUNCH_FIXED', 'p1').category, 'schedule');
+  console.log('Clock-in fix mapping tests passed.');
+}

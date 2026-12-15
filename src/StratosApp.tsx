@@ -150,6 +150,11 @@ export default function StratosApp() {
       // Make sure the request is loaded (e.g. a decision that just arrived).
       void timeOff.refresh();
     }
+    if (screen === 'clock-session') {
+      clockHistory.select(targetId ?? null);
+      // Load the fixed times (and a clock-in a manager just added).
+      void clockHistory.refresh();
+    }
     if (screen === 'schedule' || screen === 'shift-changes') {
       setFocus(targetId ? { screen, shiftId: targetId } : null);
       // The alert may be about a change the screen hasn't loaded yet.

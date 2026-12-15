@@ -221,7 +221,7 @@ Week 6 to Week 8
 
 ### Delivery plan (one step at a time; admin site first, this app where workers see it)
 
-1. **Fix clock punches.**
+1. **Fix clock punches** (in review). See the notes below.
    - Admin server: add, change or delete a punch, with a required reason. The server checks the order still makes sense (in, breaks, out; no overlaps; nothing in the future).
    - Each fix is stored on the punch (who, when, why), written to the audit log with before and after, and sends the worker an alert.
    - Admin site: a "Fix" button on each clock-in on the Time punches page, and a quick "Add missing clock-out" for anyone still clocked in well after their shift ended.
@@ -236,6 +236,23 @@ Week 6 to Week 8
 4. **Schedule by person.**
    - A third view on the Schedule page (Week, Month, People): one row per worker, one column per day.
    - Each row shows the worker's shifts, approved time off and weekly hours. Overtime and double-bookings are flagged, and open shifts get a row of their own.
+
+### Phase 3 step 1 notes: fix clock punches
+
+- **Admin site, Time punches page:**
+  - "Fix" on every clock-in opens a dialog for the clock-in, clock-out (or "still clocked in") and breaks, plus a required reason. It can also remove a clock-in made by mistake.
+  - "Add a clock-in" adds one a worker missed.
+  - Anyone still clocked in an hour after their shift ended (or 14 hours with no shift) is flagged "Forgot to clock out?", with an "Add clock-out" button that starts at the shift's end time.
+  - Times the admin doesn't touch are kept to the second.
+- **Server** (`/api/punches/sessions`, admins only, own business only):
+  - It refuses a fix that doesn't make sense: clock-out before clock-in, anything in the future, longer than 24 hours, a break outside the clock-in or overlapping another, or a session left open that isn't the worker's latest.
+  - It also refuses a fix that would overlap another clock-in of the same worker.
+  - The session keeps its id, so links to it keep working.
+- **Record keeping:** the clock-in punch stores who last fixed it, when and why; the Activity log keeps every fix with before and after.
+- **This app:**
+  - The worker gets an alert ("Your clock-in was fixed", "A clock-in was added for you", "A clock-in was removed") with the reason. Tapping it opens that clock-in; a removal opens Clock History.
+  - The clock-in's detail screen shows "Fixed by <admin> on <date>: <reason>". These alerts sit under the Schedule filter.
+- **Database:** new columns `TimePunch.editedAt`, `editedByName`, `editReason` and `Alert.punchId` (migration `20261217000000_punch_edits`). Merge the admin site first so the migration runs before this app relies on it; this app works with older servers too.
 
 ### Phase 3 success checks
 

@@ -67,6 +67,12 @@ export function ClockSessionScreen({ banner, onNavigate, history, tz, user }: Cl
           </div>
         </dl>
         {s.open && <p className="text-xs text-on-surface-variant mt-3">Totals are as of when this screen was loaded.</p>}
+        {s.edit && (
+          <p role="note" className="mt-4 rounded-lg bg-primary/5 border border-primary/15 px-3 py-2 text-sm text-on-surface">
+            <span className="font-semibold">Fixed by {s.edit.by}</span> on {DateTime.fromISO(s.edit.at).setZone(tz).toFormat('LLL d')}
+            {s.edit.reason ? <>: “{s.edit.reason}”</> : '.'}
+          </p>
+        )}
       </section>
 
       <section className="rounded-xl p-5 mb-6 bg-surface-container-low">
