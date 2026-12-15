@@ -178,7 +178,7 @@ export default function StratosApp() {
       case 'clock-session':
         return <ClockSessionScreen {...shared} history={clockHistory} tz={me.tz} />;
       case 'schedule':
-        return <ScheduleScreen {...shared} focusShiftId={focusShiftId('schedule')} clock={clock} nextShift={shifts.nextShift} upcomingShifts={shifts.upcomingShifts} shiftChanges={shiftChanges} />;
+        return <ScheduleScreen {...shared} focusShiftId={focusShiftId('schedule')} clock={clock} nextShift={shifts.nextShift} upcomingShifts={shifts.upcomingShifts} tz={me.tz} view={shifts.view} onViewChange={shifts.setView} shiftChanges={shiftChanges} />;
       case 'shift-changes':
         return <ShiftChangesScreen {...shared} focusShiftId={focusShiftId('shift-changes')} shiftChanges={shiftChanges} />;
       case 'time-off':

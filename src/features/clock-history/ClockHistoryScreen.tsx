@@ -3,12 +3,28 @@ import { DateTime } from 'luxon';
 import { ChevronRight, Coffee, History } from 'lucide-react';
 import Layout from '../../components/Layout';
 import { ClockSession, Screen, User } from '../../types';
-import { arrivalLabel, ClockHistoryController, formatDuration, formatHours, formatTime, groupByWeek } from './useClockHistory';
+import { FilterChips } from '../../components/FilterChips';
+import { SearchSortBar } from '../../components/SearchSortBar';
+import {
+  applySessionView,
+  arrivalLabel,
+  ClockHistoryController,
+  countSessions,
+  DEFAULT_SESSION_VIEW,
+  formatDuration,
+  formatHours,
+  formatTime,
+  groupByWeek,
+  isSessionViewChanged,
+  SESSION_FILTERS,
+  SESSION_SORTS,
+  type SessionView,
+} from './useClockHistory';
 
 interface ClockHistoryScreenProps {
   banner?: ReactNode;
   onNavigate: (screen: Screen) => void;
-  history: Pick<ClockHistoryController, 'sessions' | 'loading' | 'loadingOlder' | 'canLoadOlder' | 'loadOlder' | 'loadedFrom' | 'select'>;
+  history: Pick<ClockHistoryController, 'sessions' | 'loading' | 'loadingOlder' | 'canLoadOlder' | 'loadOlder' | 'loadedFrom' | 'select' | 'view' | 'setView'>;
   /** The business's time zone and first day of the week, so times and weekly totals match payroll. */
   tz: string;
   weekStartsOn?: number;
@@ -61,8 +77,22 @@ function SessionRow({ s, tz, onOpen }: { s: ClockSession; tz: string; onOpen: ()
 
 /** Clock History: every clock-in, grouped by pay week with weekly totals. Tap one for its details. */
 export function ClockHistoryScreen({ banner, onNavigate, history, tz, weekStartsOn, user }: ClockHistoryScreenProps) {
-  const { sessions, loading, loadingOlder, canLoadOlder, loadOlder, loadedFrom, select } = history;
-  const weeks = groupByWeek(sessions, tz, weekStartsOn);
+  const { sessions, loading, loadingOlder, canLoadOlder, loadOlder, loadedFrom, select, view, setView } = history;
+  const update = (change: Partial<SessionView>) => setView({ ...view, ...change });
+  const shown = applySessionView(sessions, view, tz);
+  const narrowed = isSessionViewChanged(view);
+  const counts = countSessions(sessions);
+  // Newest and oldest keep the pay-week groups (oldest flips them); "Most hours" is one list.
+  const weeks = view.sort === 'longest' ? [] : groupByWeek(shown, tz, weekStartsOn);
+  if (view.sort === 'oldest') {
+    weeks.reverse();
+    for (const w of weeks) w.sessions.reverse();
+  }
+  const totalMinutes = shown.reduce((sum, s) => sum + s.workedMinutes, 0);
+  const open = (s: ClockSession) => {
+    select(s.id);
+    onNavigate('clock-session');
+  };
   const since = loadedFrom ? DateTime.fromMillis(loadedFrom).setZone(tz).toFormat('LLL d') : null;
 
   return (
@@ -71,6 +101,45 @@ export function ClockHistoryScreen({ banner, onNavigate, history, tz, weekStarts
         <h2 className="font-headline text-2xl font-bold text-primary">Clock History</h2>
         {since && <span className="text-on-surface-variant text-sm font-medium">Since {since}</span>}
       </div>
+
+      {sessions.length > 0 && (
+        <div className="mb-6 space-y-3">
+          <SearchSortBar
+            query={view.query}
+            onQueryChange={(query) => update({ query })}
+            placeholder="Day, date or shift"
+            searchLabel="Search your clock-ins"
+            sort={view.sort}
+            sortOptions={SESSION_SORTS}
+            onSortChange={(sort) => update({ sort })}
+          />
+          <FilterChips label="Filter clock-ins" options={SESSION_FILTERS} value={view.filter} onChange={(filter) => update({ filter })} counts={counts} />
+          {narrowed && (
+            <p className="text-sm text-on-surface-variant" aria-live="polite">
+              {shown.length} of {sessions.length} clock-ins · {formatHours(totalMinutes)}
+              {since ? ` · searching since ${since}` : ''}
+            </p>
+          )}
+        </div>
+      )}
+
+      {sessions.length > 0 && shown.length === 0 && (
+        <div className="rounded-xl p-6 text-center bg-surface-container-low">
+          <p className="font-bold text-on-surface">No clock-ins match</p>
+          <p className="text-sm text-on-surface-variant mt-1">{canLoadOlder ? 'Try another search, or load older clock-ins below.' : 'Try another search, or clear it to see everything.'}</p>
+          <button type="button" onClick={() => setView(DEFAULT_SESSION_VIEW)} className="mt-3 text-sm font-bold text-primary hover:underline">
+            Clear search and filters
+          </button>
+        </div>
+      )}
+
+      {view.sort === 'longest' && shown.length > 0 && (
+        <ul className="space-y-3">
+          {shown.map((s) => (
+            <SessionRow key={s.id} s={s} tz={tz} onOpen={() => open(s)} />
+          ))}
+        </ul>
+      )}
 
       {sessions.length === 0 && (
         <div className="rounded-xl p-8 text-center bg-surface-container-low">
@@ -97,10 +166,7 @@ export function ClockHistoryScreen({ banner, onNavigate, history, tz, weekStarts
                   key={s.id}
                   s={s}
                   tz={tz}
-                  onOpen={() => {
-                    select(s.id);
-                    onNavigate('clock-session');
-                  }}
+                  onOpen={() => open(s)}
                 />
               ))}
             </ul>

@@ -2,6 +2,9 @@ import { ReactNode, useState } from 'react';
 import { ArrowLeftRight, ChevronRight, Search, Settings, Timer, Users } from 'lucide-react';
 import Layout from '../../components/Layout';
 import { useScrollToFocus } from '../../lib/useScrollToFocus';
+import { FilterChips } from '../../components/FilterChips';
+import { SearchSortBar } from '../../components/SearchSortBar';
+import { applyShiftView, DEFAULT_SHIFT_VIEW, isShiftViewChanged, SHIFT_SORT_OPTIONS, SHIFT_WHEN_OPTIONS, shiftPlaces, type ShiftView } from './scheduleFilters';
 import { ShiftCard } from '../../components/ShiftCard';
 import { Screen, Shift, User } from '../../types';
 import type { ClockController } from '../clock/useClock';
@@ -18,6 +21,11 @@ interface ScheduleScreenProps {
   /** Swaps, call-outs and open shifts. */
   shiftChanges: Pick<ShiftChangesController, 'busyId' | 'loadSwapOptions' | 'askSwap' | 'callOut' | 'needsAnswer' | 'openShifts'>;
   upcomingShifts: Shift[];
+  /** The business's time zone, for "Today" and for searching by day. */
+  tz: string;
+  /** Search, chips and sort for the shift list. */
+  view: ShiftView;
+  onViewChange: (view: ShiftView) => void;
   user: User;
 }
 
@@ -25,10 +33,16 @@ interface ScheduleScreenProps {
  * Weekly Schedule: the next shift with a clock button, then every upcoming shift. Tapping a
  * shift opens its actions (swap, call out); the Shift Changes card leads to open shifts and requests.
  */
-export function ScheduleScreen({ banner, focusShiftId, clock, nextShift, onNavigate, shiftChanges, upcomingShifts, user }: ScheduleScreenProps) {
+export function ScheduleScreen({ banner, focusShiftId, clock, nextShift, onNavigate, shiftChanges, upcomingShifts, tz, view, onViewChange, user }: ScheduleScreenProps) {
   const { clockState, clockIn, startBreak, stopBreak } = clock;
   const [selected, setSelected] = useState<Shift | null>(null);
   const { needsAnswer, openShifts } = shiftChanges;
+  const listed = applyShiftView(upcomingShifts, view, tz);
+  const places = shiftPlaces(upcomingShifts);
+  const narrowed = isShiftViewChanged(view);
+  const update = (change: Partial<ShiftView>) => onViewChange({ ...view, ...change });
+  // An alert pointing at a shift should find it even if a filter would hide it.
+  const shown = focusShiftId && !listed.some((s) => s.shiftId === focusShiftId) ? upcomingShifts : listed;
   const focused = focusShiftId ? upcomingShifts.find((s) => s.shiftId === focusShiftId) : undefined;
   useScrollToFocus(focused?.id);
   const changesHint =
@@ -119,10 +133,44 @@ export function ScheduleScreen({ banner, focusShiftId, clock, nextShift, onNavig
           <ChevronRight className="text-outline" size={20} />
         </button>
         <div className="space-y-4">
-          {upcomingShifts.length > 0 && <p className="text-xs text-on-surface-variant">Tap a shift to swap it or call out.</p>}
-          {upcomingShifts.map((shift) => (
+          {upcomingShifts.length > 0 && (
+            <div className="space-y-3">
+              <SearchSortBar
+                query={view.query}
+                onQueryChange={(query) => update({ query })}
+                placeholder="Day, date or shift"
+                searchLabel="Search your shifts"
+                sort={view.sort}
+                sortOptions={SHIFT_SORT_OPTIONS}
+                onSortChange={(sort) => update({ sort })}
+              />
+              <FilterChips label="When" options={SHIFT_WHEN_OPTIONS} value={view.when} onChange={(when) => update({ when })} />
+              {places.length > 1 && (
+                <FilterChips
+                  label="Shift"
+                  options={[{ id: '', label: 'Every shift' }, ...places.map((p) => ({ id: p, label: p }))]}
+                  value={view.place ?? ''}
+                  onChange={(place) => update({ place: place || null })}
+                />
+              )}
+              <p className="text-xs text-on-surface-variant" aria-live="polite">
+                {narrowed ? `Showing ${listed.length} of ${upcomingShifts.length} shifts.` : ''}
+                {shown.length > 0 ? `${narrowed ? ' ' : ''}Tap a shift to swap it or call out.` : ''}
+              </p>
+            </div>
+          )}
+          {shown.map((shift) => (
             <ShiftCard key={shift.id} shift={shift} variant="schedule" onSelect={setSelected} highlight={shift.id === focused?.id} />
           ))}
+          {upcomingShifts.length > 0 && shown.length === 0 && (
+            <div className="rounded-xl bg-surface-container-low p-6 text-center">
+              <p className="font-bold text-on-surface">No shifts match</p>
+              <p className="mt-1 text-sm text-on-surface-variant">Try another search, or clear it to see all your shifts.</p>
+              <button type="button" onClick={() => onViewChange(DEFAULT_SHIFT_VIEW)} className="mt-3 text-sm font-bold text-primary hover:underline">
+                Clear search and filters
+              </button>
+            </div>
+          )}
         </div>
       </section>
       {selected && <ShiftActionSheet shift={selected} shiftChanges={shiftChanges} onClose={() => setSelected(null)} />}

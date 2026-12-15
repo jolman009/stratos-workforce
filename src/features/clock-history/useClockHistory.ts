@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { DateTime } from 'luxon';
 import { fetchClockHistory } from '../../api/admin';
 import type { Feedback } from '../../lib/feedback';
+import { matchesQuery } from '../../lib/search';
 import type { ClockSession } from '../../types';
 
 const DAY = 86_400_000;
@@ -112,6 +113,74 @@ export function mergeSessions(current: ClockSession[], more: ClockSession[]) {
   return [...byId.values()].sort((a, b) => b.clockInAt.localeCompare(a.clockInAt));
 }
 
+// ---------- search, filter and sort ----------
+
+export type SessionFilter = 'all' | 'late' | 'left-early' | 'breaks' | 'unscheduled';
+export type SessionSort = 'newest' | 'oldest' | 'longest';
+
+/** What the worker typed and picked above the clock history. */
+export interface SessionView {
+  query: string;
+  filter: SessionFilter;
+  sort: SessionSort;
+}
+
+export const DEFAULT_SESSION_VIEW: SessionView = { query: '', filter: 'all', sort: 'newest' };
+
+export const SESSION_FILTERS: { id: SessionFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'late', label: 'Late' },
+  { id: 'left-early', label: 'Left early' },
+  { id: 'breaks', label: 'With breaks' },
+  { id: 'unscheduled', label: 'Unscheduled' },
+];
+
+export const SESSION_SORTS: { id: SessionSort; label: string }[] = [
+  { id: 'newest', label: 'Newest first' },
+  { id: 'oldest', label: 'Oldest first' },
+  { id: 'longest', label: 'Most hours' },
+];
+
+const FILTER_TEST: Record<SessionFilter, (s: ClockSession) => boolean> = {
+  all: () => true,
+  late: (s) => (s.lateMinutes ?? 0) > GRACE_MINUTES,
+  'left-early': (s) => (s.leftEarlyMinutes ?? 0) > GRACE_MINUTES,
+  breaks: (s) => s.breakMinutes > 0 || s.breaks.length > 0,
+  unscheduled: (s) => !s.shift,
+};
+
+/** Words a worker might type to find a clock-in: the shift name, the day and date in a few spellings, and its times. */
+function sessionTexts(s: ClockSession, tz: string) {
+  const d = DateTime.fromISO(s.clockInAt).setZone(tz);
+  return [
+    s.shift?.name ?? 'Unscheduled',
+    d.toFormat('cccc'),
+    d.toFormat('ccc'),
+    d.toFormat('LLL d'),
+    d.toFormat('LLLL d'),
+    d.toFormat('L/d'),
+    formatTime(s.clockInAt, tz),
+    s.clockOutAt ? formatTime(s.clockOutAt, tz) : 'in progress',
+  ];
+}
+
+/** How many loaded clock-ins each chip holds (for the numbers on the chips). */
+export function countSessions(sessions: ClockSession[]): Record<SessionFilter, number> {
+  const counts = { all: 0, late: 0, 'left-early': 0, breaks: 0, unscheduled: 0 } as Record<SessionFilter, number>;
+  for (const s of sessions) for (const f of SESSION_FILTERS) if (FILTER_TEST[f.id](s)) counts[f.id] += 1;
+  return counts;
+}
+
+/** The clock-ins matching the search and chip, in the chosen order. */
+export function applySessionView(sessions: ClockSession[], view: SessionView, tz: string): ClockSession[] {
+  const list = sessions.filter((s) => FILTER_TEST[view.filter](s) && matchesQuery(sessionTexts(s, tz), view.query));
+  if (view.sort === 'oldest') return list.sort((a, b) => a.clockInAt.localeCompare(b.clockInAt));
+  if (view.sort === 'longest') return list.sort((a, b) => b.workedMinutes - a.workedMinutes || b.clockInAt.localeCompare(a.clockInAt));
+  return list.sort((a, b) => b.clockInAt.localeCompare(a.clockInAt));
+}
+
+export const isSessionViewChanged = (v: SessionView) => v.query.trim() !== '' || v.filter !== 'all' || v.sort !== 'newest';
+
 // ---------- the hook ----------
 
 /** The worker's past clock-ins: the last 30 days, then older pages on request. */
@@ -124,6 +193,8 @@ export function useClockHistory({ feedback }: { feedback: Pick<Feedback, 'showEr
   /** Everything from this moment on is loaded. */
   const [loadedFrom, setLoadedFrom] = useState<number | null>(null);
   const loadedFromRef = useRef<number | null>(null);
+  // Search, chip and sort; kept here so they're still set after opening a clock-in and coming back.
+  const [view, setView] = useState<SessionView>(DEFAULT_SESSION_VIEW);
 
   /** Reload the newest page (keeps any older pages already loaded). */
   const refresh = useCallback(async () => {
@@ -168,6 +239,7 @@ export function useClockHistory({ feedback }: { feedback: Pick<Feedback, 'showEr
     setSelectedId(null);
     loadedFromRef.current = null;
     setLoadedFrom(null);
+    setView(DEFAULT_SESSION_VIEW);
   };
 
   return {
@@ -181,6 +253,8 @@ export function useClockHistory({ feedback }: { feedback: Pick<Feedback, 'showEr
     reset,
     selected: sessions.find((s) => s.id === selectedId) ?? null,
     select: setSelectedId,
+    view,
+    setView,
   };
 }
 

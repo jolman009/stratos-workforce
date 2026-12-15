@@ -41,6 +41,8 @@ export interface Shift {
   teamLeader?: string;
   /** When the shift starts (ISO, UTC). Only set for shifts from the admin dashboard. */
   startUtc?: string;
+  /** When the shift ends (ISO, UTC). Only set for shifts from the admin dashboard. */
+  endUtc?: string;
   /** The shift's own id (`id` is the worker's assignment to it). Alerts link to shifts by this. */
   shiftId?: string;
 }

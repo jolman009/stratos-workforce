@@ -221,3 +221,64 @@ console.log('Feature logic tests passed.');
   assert.equal(findShiftChangeFocus(requests, openShifts, null), null);
   console.log('Alert filter and deep link tests passed.');
 }
+
+// ---------- search, filter and sort (Phase 2 step 5) ----------
+{
+  const { matchesQuery } = await import('../src/lib/search');
+  assert.equal(matchesQuery(['Front desk', 'Dec 17'], ''), true, 'empty search matches all');
+  assert.equal(matchesQuery(['Front desk', 'Dec 17'], 'front  DEC'), true, 'every word, any order, any case');
+  assert.equal(matchesQuery(['Front desk', 'Dec 17'], 'front night'), false);
+
+  const { applyShiftView, DEFAULT_SHIFT_VIEW, isShiftViewChanged, shiftPlaces } = await import('../src/features/schedule/scheduleFilters');
+  type S = import('../src/types').Shift;
+  const tz = 'America/Chicago';
+  const now = Date.parse('2026-12-15T18:00:00Z'); // Tue Dec 15, noon in Chicago
+  const shift = (id: string, location: string, startUtc: string, hours: number, status: S['status'] = 'Upcoming'): S => ({
+    id, location, startUtc, endUtc: new Date(Date.parse(startUtc) + hours * 3_600_000).toISOString(),
+    date: '', day: '', status, startTime: '', endTime: '', break: '', total: '',
+  });
+  const shifts = [
+    shift('a', 'Front desk', '2026-12-15T14:00:00Z', 8, 'In Progress'), // today
+    shift('b', 'Night', '2026-12-17T01:00:00Z', 10), // Wed evening in Chicago
+    shift('c', 'Front desk', '2026-12-25T14:00:00Z', 6), // 10 days out
+  ];
+  const ids = (list: S[]) => list.map((s) => s.id);
+  const view = (v: Partial<typeof DEFAULT_SHIFT_VIEW>) => ({ ...DEFAULT_SHIFT_VIEW, ...v });
+
+  assert.deepEqual(ids(applyShiftView(shifts, DEFAULT_SHIFT_VIEW, tz, now)), ['a', 'b', 'c']);
+  assert.deepEqual(ids(applyShiftView(shifts, view({ when: 'today' }), tz, now)), ['a']);
+  assert.deepEqual(ids(applyShiftView(shifts, view({ when: 'week' }), tz, now)), ['a', 'b']);
+  assert.deepEqual(ids(applyShiftView(shifts, view({ place: 'Front desk' }), tz, now)), ['a', 'c']);
+  assert.deepEqual(ids(applyShiftView(shifts, view({ query: 'wednesday' }), tz, now)), ['b'], 'search by weekday in the business time zone');
+  assert.deepEqual(ids(applyShiftView(shifts, view({ query: 'december 25' }), tz, now)), ['c']);
+  assert.deepEqual(ids(applyShiftView(shifts, view({ sort: 'latest' }), tz, now)), ['c', 'b', 'a']);
+  assert.deepEqual(ids(applyShiftView(shifts, view({ sort: 'longest' }), tz, now)), ['b', 'a', 'c']);
+  assert.deepEqual(shiftPlaces(shifts), ['Front desk', 'Night']);
+  assert.equal(isShiftViewChanged(DEFAULT_SHIFT_VIEW), false);
+  assert.equal(isShiftViewChanged(view({ query: '  ' })), false, 'spaces alone are not a search');
+  assert.equal(isShiftViewChanged(view({ sort: 'longest' })), true);
+
+  const { applySessionView, countSessions, DEFAULT_SESSION_VIEW } = await import('../src/features/clock-history/useClockHistory');
+  type C = import('../src/types').ClockSession;
+  const session = (id: string, clockInAt: string, workedMinutes: number, extra: Partial<C> = {}): C => ({
+    id, clockInAt, clockOutAt: clockInAt, open: false, onBreak: false, workedMinutes, breakMinutes: 0, breaks: [],
+    shift: { name: 'Front desk', startUtc: clockInAt, endUtc: clockInAt }, lateMinutes: 0, leftEarlyMinutes: 0, punches: [], ...extra,
+  });
+  const sessions = [
+    session('mon', '2026-12-14T14:00:00Z', 480, { lateMinutes: 12 }),
+    session('sun', '2026-12-13T14:00:00Z', 300, { breakMinutes: 30, leftEarlyMinutes: 20 }),
+    session('wed', '2026-12-09T14:00:00Z', 600, { shift: null, lateMinutes: null, leftEarlyMinutes: null }),
+    session('ontime', '2026-12-08T14:00:00Z', 200, { lateMinutes: 4 }),
+  ];
+  const sv = (v: Partial<typeof DEFAULT_SESSION_VIEW>) => ({ ...DEFAULT_SESSION_VIEW, ...v });
+  assert.deepEqual(applySessionView(sessions, sv({ filter: 'late' }), tz).map((s) => s.id), ['mon'], 'within the 5-minute grace is not late');
+  assert.deepEqual(applySessionView(sessions, sv({ filter: 'left-early' }), tz).map((s) => s.id), ['sun']);
+  assert.deepEqual(applySessionView(sessions, sv({ filter: 'breaks' }), tz).map((s) => s.id), ['sun']);
+  assert.deepEqual(applySessionView(sessions, sv({ filter: 'unscheduled' }), tz).map((s) => s.id), ['wed']);
+  assert.deepEqual(applySessionView(sessions, sv({ query: 'unscheduled' }), tz).map((s) => s.id), ['wed'], 'search finds clock-ins without a shift');
+  assert.deepEqual(applySessionView(sessions, sv({ query: 'sunday' }), tz).map((s) => s.id), ['sun']);
+  assert.deepEqual(applySessionView(sessions, sv({ sort: 'oldest' }), tz).map((s) => s.id), ['ontime', 'wed', 'sun', 'mon']);
+  assert.deepEqual(applySessionView(sessions, sv({ sort: 'longest' }), tz).map((s) => s.id), ['wed', 'mon', 'sun', 'ontime']);
+  assert.deepEqual(countSessions(sessions), { all: 4, late: 1, 'left-early': 1, breaks: 1, unscheduled: 1 });
+  console.log('Search, filter and sort tests passed.');
+}

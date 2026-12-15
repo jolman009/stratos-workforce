@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import Layout from '../../components/Layout';
+import { FilterChips } from '../../components/FilterChips';
 import { NotificationItem } from '../../components/NotificationItem';
 import { Notification, Screen, User } from '../../types';
 import { ALERT_FILTERS, type AlertFilter, emptyMessage, filterAlerts, unreadByFilter } from './alertFilters';
@@ -43,31 +44,8 @@ export function AlertsScreen({
 
   return (
     <Layout currentScreen="alerts" onNavigate={onNavigate} user={user} title="Notifications" banner={banner}>
-      <div role="tablist" aria-label="Filter alerts" className="-mx-1 mb-6 flex gap-2 overflow-x-auto no-scrollbar px-1 pb-1">
-        {ALERT_FILTERS.map(({ id, label }) => {
-          const active = filter === id;
-          const count = counts[id];
-          return (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => onFilterChange(id)}
-              className={`shrink-0 flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-colors ${
-                active ? 'bg-primary text-on-primary' : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest'
-              }`}
-            >
-              {label}
-              {count > 0 && (
-                <span className={`rounded-full px-1.5 min-w-[1.25rem] text-center text-[10px] leading-4 ${active ? 'bg-on-primary/20 text-on-primary' : 'bg-primary/10 text-primary'}`}>
-                  {count}
-                  <span className="sr-only"> unread</span>
-                </span>
-              )}
-            </button>
-          );
-        })}
+      <div className="mb-6">
+        <FilterChips label="Filter alerts" options={ALERT_FILTERS} value={filter} onChange={onFilterChange} counts={counts} countLabel="unread" />
       </div>
 
       {shown.length === 0 && <p className="text-sm text-on-surface-variant mb-10">{emptyMessage(filter)}</p>}

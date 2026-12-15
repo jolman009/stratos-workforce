@@ -236,6 +236,7 @@ export async function fetchUpcomingShifts(tz: string): Promise<Shift[]> {
         break: '—',
         total: hrs(mins),
         startUtc: a.shift.startUtc,
+        endUtc: a.shift.endUtc,
         shiftId: a.shift.id,
       } satisfies Shift;
     });
