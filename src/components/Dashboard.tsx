@@ -11,6 +11,8 @@ interface ClockCardProps {
   breakTimeRemaining: number;
   elapsedTime?: string;
   startTime?: string;
+  /** About the worker's next shift, e.g. "Your next shift at Warehouse starts today at 09:00 AM." */
+  shiftMessage: string;
 }
 
 export function ClockCard({ 
@@ -22,7 +24,8 @@ export function ClockCard({
   isBreakActive, 
   breakTimeRemaining,
   elapsedTime, 
-  startTime 
+  startTime,
+  shiftMessage,
 }: ClockCardProps) {
   if (!isClockedIn) {
     return (
@@ -32,7 +35,7 @@ export function ClockCard({
           <Timer className="text-secondary w-10 h-10" />
         </div>
         <h3 className="font-headline font-bold text-2xl text-on-surface mb-2">Shift Entry</h3>
-        <p className="text-on-surface-variant mb-8 max-w-xs">Your shift was scheduled to begin at 09:00 AM. You are currently on site.</p>
+        <p className="text-on-surface-variant mb-8 max-w-xs">{shiftMessage}</p>
         <button 
           onClick={onClockIn}
           className="w-full max-w-sm py-5 bg-secondary text-white rounded-xl font-headline font-bold text-xl shadow-lg shadow-secondary/20 hover:scale-[1.02] active:scale-95 transition-all duration-300 flex items-center justify-center gap-3"
@@ -64,7 +67,7 @@ export function ClockCard({
             {isBreakActive ? formatBreakTime(breakTimeRemaining) : (elapsedTime || "0h 00m")}
           </h2>
           <p className="text-on-primary-container font-medium opacity-80">
-            {isBreakActive ? 'Break ends soon' : `Shift started at ${startTime || "08:30 AM"} • Local Time`}
+            {isBreakActive ? 'Break ends soon' : startTime ? `Clocked in at ${startTime} • Local Time` : 'Clocked in'}
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-4">

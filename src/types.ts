@@ -39,6 +39,8 @@ export interface Shift {
   break: string;
   total: string;
   teamLeader?: string;
+  /** When the shift starts (ISO, UTC). Only set for shifts from the admin dashboard. */
+  startUtc?: string;
 }
 
 export interface TimeOffRequest {
