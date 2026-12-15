@@ -32,7 +32,7 @@ The main gaps are product depth, multi-user realism, domain workflows, and opera
 
 ## Phase 1: Stabilize the Foundation
 
-**Status:** In Progress
+**Status:** Complete (Dec 2026)
 
 ### Timeline
 
@@ -40,34 +40,39 @@ Week 1 to Week 2
 
 ### Objectives
 
-- [ ] Reduce architectural friction in the front end
+- [x] Reduce architectural friction in the front end
 - [x] Strengthen API contracts and validation
 - [x] Improve developer confidence through better test coverage
 
 ### Scope
 
-- [ ] Split `StratosApp.tsx` into feature modules and route-oriented screens
-- [ ] Introduce a front-end API service and feature hooks for clock, time off, notifications, profile, and schedule (API service done in `src/api/admin.ts`; hooks not split out yet)
+- [x] Split `StratosApp.tsx` into feature modules and route-oriented screens
+- [x] Introduce a front-end API service and feature hooks for clock, time off, notifications, profile, and schedule (`src/api/admin.ts` plus `useClock`, `useShifts`, `useTimeOff`, `useAlerts`, `useProfile`)
 - [x] Add server-side request validation for all targeted endpoints
 - [x] Add API tests for profile, settings, auth, and shift swap flows
 - [x] Standardize error handling and user feedback states
 
 ### Deliverables
 
-- [ ] `features/clock`, `features/time-off`, `features/profile`, `features/notifications`
+- [x] `features/clock`, `features/time-off`, `features/profile`, `features/notifications` (plus `features/schedule` and `features/auth`)
 - [x] Shared API error model and UI banner/toast strategy
 - [x] Expanded API tests and build verification in CI
 
 ### Success Criteria
 
-- [ ] No single front-end file owns the majority of app behavior
+- [x] No single front-end file owns the majority of app behavior (`StratosApp.tsx` went from about 1,040 lines to about 179)
 - [x] All targeted API endpoints have direct test coverage
 - [x] Mutation failures produce understandable user-facing feedback
 
 ### Phase 1 Assessment Notes
 
 - **Dec 2026: the app now runs on the admin dashboard (schedule-me-now).** Sign-in, shifts and clock in/out moved first; time off requests, alerts and the profile followed. Time off is pending until an admin approves or denies it on the dashboard's Time off page, and only approved time off blocks scheduling. Alerts are the worker's real inbox (shift changes and time-off decisions). Workers can change their phone number and the notifications switch; name and email stay with the admin. The local demo server and browser-storage fallback are no longer used for any of these.
-- Still open for Phase 1: splitting `StratosApp.tsx` into feature modules and hooks. Shift swaps stay a Phase 2 workflow; the button now says so instead of faking a draft.
+- **Dec 15, 2026: Phase 1 finished.** `StratosApp.tsx` is now only the app shell (sign-in, which screen is showing, keeping data fresh). Each feature has its own folder under `src/features/` with a hook for its data and actions and its screens next to it. Shared pieces live in `src/lib/` (`useFeedback` for the error banner and success messages, `useScreen` for navigation, `useLiveSync` for polling, `preferences` for dark mode, `format` helpers).
+- Success messages now show for saved profile changes and cancelled time-off requests, and hide themselves after a few seconds. Errors can be dismissed.
+- The device no longer keeps a copy of the worker's data: only the dark-mode choice is stored. Old saved copies are deleted on the next visit (the dark-mode choice is kept).
+- Removed dead ends: the dashboard's placeholder "timesheet pending approval" card (no real data, and its Review button did nothing) is now a Timesheet card that opens Recent Shifts, and the Schedule screen's button says "Stop Break" during a break instead of doing nothing.
+- New tests (`server/features.test.ts`, run by `npm run test:admin`) cover the clock timers, time-off balances and the time-off form checks.
+- Shift swaps stay a Phase 2 workflow; the button says so instead of faking a draft.
 
 - `StratosApp.tsx` still owns most screen rendering and orchestration logic, so the front-end architecture work is only partially complete.
 - Alerts and profile rendering have been extracted into dedicated screen modules, which reduces some top-level UI ownership without finishing the full screen split.

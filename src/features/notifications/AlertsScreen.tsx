@@ -1,7 +1,7 @@
 import { ReactNode } from 'react';
-import Layout from '../components/Layout';
-import { NotificationItem } from '../components/NotificationItem';
-import { Notification, Screen, User } from '../types';
+import Layout from '../../components/Layout';
+import { NotificationItem } from '../../components/NotificationItem';
+import { Notification, Screen, User } from '../../types';
 
 interface AlertsScreenProps {
   banner?: ReactNode;
