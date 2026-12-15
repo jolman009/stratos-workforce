@@ -1,4 +1,4 @@
-import { Umbrella, Stethoscope, User, CalendarDays, Activity } from 'lucide-react';
+import { Umbrella, Stethoscope, User, CalendarDays, Activity, ChevronRight } from 'lucide-react';
 import { TimeOffRequest } from '../types';
 
 interface BalanceCardProps {
@@ -77,20 +77,47 @@ export function BalanceCard({ type, balance, maxBalance, expiry, description, va
   );
 }
 
-const STATUS_STYLE: Record<TimeOffRequest['status'], { pill: string; dot: string; text: string }> = {
+export const STATUS_STYLE: Record<TimeOffRequest['status'], { pill: string; dot: string; text: string }> = {
   Pending: { pill: 'bg-surface-container-highest', dot: 'bg-primary animate-pulse', text: 'text-primary' },
   Approved: { pill: 'bg-secondary-container', dot: 'bg-secondary', text: 'text-on-secondary-container' },
   Rejected: { pill: 'bg-error/10', dot: 'bg-error', text: 'text-error' },
   Cancelled: { pill: 'bg-surface-container', dot: 'bg-outline', text: 'text-on-surface-variant' },
 };
 
-export function RequestItem({ request, onCancel }: { request: TimeOffRequest; key?: string | number; onCancel?: (request: TimeOffRequest) => void | Promise<void> }) {
-  const style = STATUS_STYLE[request.status];
+/** The status as the worker reads it ("Denied" rather than the internal "Rejected"). */
+export const statusLabel = (status: TimeOffRequest['status']) => (status === 'Rejected' ? 'Denied' : status);
+
+export function StatusPill({ status }: { status: TimeOffRequest['status'] }) {
+  const style = STATUS_STYLE[status];
+  return (
+    <div className={`flex items-center gap-2 px-3 py-1 rounded-full ${style.pill}`}>
+      <div className={`w-2 h-2 rounded-full ${style.dot}`}></div>
+      <span className={`text-xs font-bold uppercase tracking-widest ${style.text}`}>{statusLabel(status)}</span>
+    </div>
+  );
+}
+
+interface RequestItemProps {
+  request: TimeOffRequest;
+  key?: string | number;
+  onCancel?: (request: TimeOffRequest) => void | Promise<void>;
+  /** Open the request's detail screen. */
+  onOpen?: (request: TimeOffRequest) => void;
+}
+
+export function RequestItem({ request, onCancel, onOpen }: RequestItemProps) {
   const decided = request.status === 'Approved' || request.status === 'Rejected';
+  const shiftCount = request.scheduledShifts?.length ?? 0;
 
   return (
     <div className="group bg-surface-container-low hover:bg-surface-container transition-all duration-300 rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-      <div className="flex items-center gap-5">
+      <button
+        type="button"
+        disabled={!onOpen}
+        onClick={() => onOpen?.(request)}
+        aria-label={onOpen ? `${request.title}, ${request.dates}, ${statusLabel(request.status)}: see details` : undefined}
+        className="flex items-center gap-5 text-left flex-1 disabled:cursor-default"
+      >
         <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${request.status === 'Approved' ? 'text-secondary' : 'text-primary'} bg-surface-container-highest`}>
           {request.type === 'Sick' ? <Activity size={24} /> : <CalendarDays size={24} />}
         </div>
@@ -103,8 +130,14 @@ export function RequestItem({ request, onCancel }: { request: TimeOffRequest; ke
               {request.decisionNote ? `: “${request.decisionNote}”` : ''}
             </p>
           )}
+          {shiftCount > 0 && (
+            <p className="text-xs font-semibold text-error mt-1">
+              You’re still on {shiftCount} shift{shiftCount === 1 ? '' : 's'} during this time
+            </p>
+          )}
         </div>
-      </div>
+        {onOpen && <ChevronRight size={18} className="text-outline ml-auto md:ml-2 shrink-0" />}
+      </button>
       <div className="flex items-center justify-between md:justify-end gap-4">
         {request.canCancel && onCancel && (
           <button
@@ -115,12 +148,7 @@ export function RequestItem({ request, onCancel }: { request: TimeOffRequest; ke
             Cancel request
           </button>
         )}
-        <div className={`flex items-center gap-2 px-3 py-1 rounded-full ${style.pill}`}>
-          <div className={`w-2 h-2 rounded-full ${style.dot}`}></div>
-          <span className={`text-xs font-bold uppercase tracking-widest ${style.text}`}>
-            {request.status === 'Rejected' ? 'Denied' : request.status}
-          </span>
-        </div>
+        <StatusPill status={request.status} />
       </div>
     </div>
   );

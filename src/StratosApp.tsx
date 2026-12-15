@@ -18,9 +18,10 @@ import { ShiftChangesScreen } from './features/shift-changes/ShiftChangesScreen'
 import { useShiftChanges } from './features/shift-changes/useShiftChanges';
 import { NewRequestScreen } from './features/time-off/NewRequestScreen';
 import { RequestSubmittedScreen } from './features/time-off/RequestSubmittedScreen';
+import { TimeOffDetailScreen } from './features/time-off/TimeOffDetailScreen';
 import { TimeOffScreen } from './features/time-off/TimeOffScreen';
 import { useTimeOff } from './features/time-off/useTimeOff';
-import { Notification } from './types';
+import { Notification, Screen } from './types';
 
 /**
  * The app shell: who is signed in, which screen is showing, and keeping data fresh.
@@ -40,7 +41,7 @@ export default function StratosApp() {
 
   const shifts = useShifts({ feedback });
   const clock = useClock({ feedback, onClockedOut: () => me && shifts.refresh(me.tz) });
-  const timeOff = useTimeOff({ feedback, onSubmitted: () => navigateTo('request-submitted') });
+  const timeOff = useTimeOff({ feedback, tz: me?.tz, onSubmitted: () => navigateTo('request-submitted') });
   const alerts = useAlerts({ feedback });
   const profile = useProfile({ feedback });
   const shiftChanges = useShiftChanges({ feedback, tz: me?.tz, onScheduleChanged: () => me && shifts.refresh(me.tz) });
@@ -50,7 +51,7 @@ export default function StratosApp() {
     const account = await fetchMe();
     setMe(account);
     profile.setAccount(account);
-    await Promise.all([clock.refresh(), shifts.refresh(account.tz), timeOff.refresh(), alerts.refresh(), profile.refresh(account), shiftChanges.refresh(account.tz)]);
+    await Promise.all([clock.refresh(), shifts.refresh(account.tz), timeOff.refresh(account.tz), alerts.refresh(), profile.refresh(account), shiftChanges.refresh(account.tz)]);
     // The refresh functions are stable (useCallback), so this only needs to be made once.
   }, []);
 
@@ -122,13 +123,23 @@ export default function StratosApp() {
   const handleNotificationAction = async (notification: Notification) => {
     await alerts.markRead(notification);
     if (notification.action?.type === 'start' && !clock.clockState.isClockedIn) await clock.clockIn();
-    navigateTo(notification.action?.targetScreen ?? 'alerts');
+    openTarget(notification.action?.targetScreen ?? 'alerts', notification.action?.targetId);
+  };
+
+  /** Go to an alert's screen; for a time-off decision, straight to that request. */
+  const openTarget = (screen: Screen, targetId?: string) => {
+    if (screen === 'time-off-detail') {
+      timeOff.select(targetId ?? null);
+      // Make sure the request is loaded (e.g. a decision that just arrived).
+      void timeOff.refresh();
+    }
+    navigateTo(screen);
   };
 
   /** Tapping the alert itself: mark it read and open its screen, if it has one. */
   const handleNotificationOpen = async (notification: Notification) => {
     await alerts.markRead(notification);
-    if (notification.action?.targetScreen) navigateTo(notification.action.targetScreen);
+    if (notification.action?.targetScreen) openTarget(notification.action.targetScreen, notification.action.targetId);
   };
 
   const renderScreen = () => {
@@ -148,10 +159,21 @@ export default function StratosApp() {
         return <ShiftChangesScreen {...shared} shiftChanges={shiftChanges} />;
       case 'time-off':
         return <TimeOffScreen {...shared} timeOff={timeOff} />;
+      case 'time-off-detail':
+        return <TimeOffDetailScreen {...shared} timeOff={timeOff} tz={me.tz} />;
       case 'new-request':
         return <NewRequestScreen {...shared} timeOff={timeOff} />;
       case 'request-submitted':
-        return <RequestSubmittedScreen {...shared} lastSubmitted={timeOff.lastSubmitted} />;
+        return (
+          <RequestSubmittedScreen
+            {...shared}
+            lastSubmitted={timeOff.lastSubmitted}
+            onViewStatus={() => {
+              timeOff.select(timeOff.lastSubmitted?.id ?? null);
+              navigateTo(timeOff.lastSubmitted ? 'time-off-detail' : 'time-off');
+            }}
+          />
+        );
       case 'alerts':
         return (
           <AlertsScreen

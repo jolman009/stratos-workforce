@@ -275,6 +275,9 @@ export interface ServerTimeOff {
   decidedAt: string | null;
   decidedBy: string | null;
   decisionNote: string;
+  cancelledAt?: string | null;
+  /** My shifts during pending or approved time off that hasn't ended (only from the list endpoint). */
+  shifts?: (ServerShift & { assignmentId: string })[];
 }
 
 const LEAVE_IN: Record<ServerLeaveType, LeaveType> = {
@@ -308,8 +311,8 @@ export function formatRequestDates(startDate: string, endDate: string) {
   return startDate === endDate ? e.toFormat('LLL d, yyyy') : `${s.toFormat('LLL d')} - ${e.toFormat('LLL d, yyyy')}`;
 }
 
-/** Fit the server's row into this app's request card. */
-export function toTimeOffRequest(t: ServerTimeOff, now = Date.now()): TimeOffRequest {
+/** Fit the server's row into this app's request card. `tz` (the business's) is for the shift times. */
+export function toTimeOffRequest(t: ServerTimeOff, now = Date.now(), tz = 'UTC'): TimeOffRequest {
   const type = LEAVE_IN[t.type] ?? 'Other';
   const days = DateTime.fromISO(t.endDate).diff(DateTime.fromISO(t.startDate), 'days').days + 1;
   const status = STATUS_IN[t.status];
@@ -327,12 +330,19 @@ export function toTimeOffRequest(t: ServerTimeOff, now = Date.now()): TimeOffReq
     decisionNote: t.decisionNote || undefined,
     // Same rule as the server: pending, or approved from this app and not started yet.
     canCancel: t.status === 'PENDING' || (t.status === 'APPROVED' && t.source === 'WORKER_APP' && new Date(t.startUtc).getTime() > now),
+    source: t.source === 'ADMIN' ? 'manager' : 'app',
+    startDate: t.startDate,
+    endDate: t.endDate,
+    submittedAt: t.createdAt,
+    decidedAt: t.decidedAt ?? undefined,
+    cancelledAt: t.cancelledAt ?? undefined,
+    scheduledShifts: (t.shifts ?? []).map((s) => ({ ...toShiftSummary(s, tz), assignmentId: s.assignmentId })),
   };
 }
 
-export async function fetchTimeOff(): Promise<TimeOffRequest[]> {
+export async function fetchTimeOff(tz?: string): Promise<TimeOffRequest[]> {
   const { requests } = await call<{ requests: ServerTimeOff[] }>('/me/time-off');
-  return requests.map((r) => toTimeOffRequest(r));
+  return requests.map((r) => toTimeOffRequest(r, Date.now(), tz));
 }
 
 /** Ask for time off. It's pending until a manager approves it in the admin dashboard. */
@@ -350,6 +360,8 @@ export async function cancelTimeOff(id: string) {
 export interface ServerAlert {
   id: string;
   kind: string;
+  /** Set on time-off decisions: the request it's about. */
+  timeOffId?: string | null;
   title: string;
   body: string;
   read: boolean;
@@ -381,7 +393,9 @@ export function toNotification(a: ServerAlert, now = Date.now()): Notification {
     time: relativeTime(a.createdAt, now),
     unread: !a.read,
     action: timeOff
-      ? { label: 'View Requests', type: 'view', targetScreen: 'time-off' }
+      ? a.timeOffId
+        ? { label: 'View Request', type: 'view', targetScreen: 'time-off-detail', targetId: a.timeOffId }
+        : { label: 'View Requests', type: 'view', targetScreen: 'time-off' }
       : shiftChange
         ? { label: a.kind === 'OPEN' ? 'View Open Shifts' : a.kind === 'SWAP_REQUEST' ? 'Answer Request' : 'View Shift Changes', type: 'view', targetScreen: 'shift-changes' }
         : { label: 'View Schedule', type: 'open', targetScreen: 'schedule' },

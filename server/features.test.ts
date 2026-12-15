@@ -65,3 +65,43 @@ import type { TimeOffRequest } from '../src/types';
 }
 
 console.log('Feature logic tests passed.');
+
+// ---------- time-off filters and details (Phase 2 step 2) ----------
+{
+  const { filterRequests } = await import('../src/features/time-off/useTimeOff');
+  const { balanceEffect, requestHistory } = await import('../src/features/time-off/TimeOffDetailScreen');
+  const make = (status: TimeOffRequest['status'], extra: Partial<TimeOffRequest> = {}): TimeOffRequest => ({
+    id: status,
+    type: 'Vacation',
+    title: 'Vacation Request',
+    dates: '',
+    duration: '3 Days',
+    businessDays: 3,
+    status,
+    submissionDate: '2026-12-12',
+    submittedAt: '2026-12-12T17:00:00Z',
+    ...extra,
+  });
+  const list = [make('Pending'), make('Approved'), make('Approved', { id: 'a2' }), make('Rejected'), make('Cancelled')];
+  const all = filterRequests(list, 'All');
+  assert.equal(all.shown.length, 5);
+  assert.deepEqual(all.counts, { All: 5, Pending: 1, Approved: 2, Rejected: 1, Cancelled: 1 });
+  assert.deepEqual(filterRequests(list, 'Approved').shown.map((r) => r.id), ['Approved', 'a2']);
+
+  const balances = { Vacation: 12, Sick: 10, Personal: 5 };
+  assert.equal(balanceEffect(make('Pending'), balances), 'Holds 3 weekdays of your vacation balance. 12 days left.');
+  assert.equal(balanceEffect(make('Approved'), balances), 'Uses 3 weekdays of your vacation balance. 12 days left.');
+  assert.equal(balanceEffect(make('Rejected'), balances), 'This doesn’t count against your balance.');
+  assert.equal(balanceEffect(make('Pending', { type: 'Bereavement', businessDays: 1 }), balances), '1 weekday. Bereavement leave doesn’t use a balance.');
+
+  const tz = 'America/Chicago';
+  const titles = (r: TimeOffRequest) => requestHistory(r, tz).map((s) => s.title);
+  assert.deepEqual(titles(make('Pending')), ['You asked for it', 'Waiting for your manager']);
+  assert.deepEqual(titles(make('Approved', { approver: 'Opal', decidedAt: '2026-12-13T15:00:00Z' })), ['You asked for it', 'Approved by Opal']);
+  assert.deepEqual(titles(make('Rejected', { approver: 'Opal' })), ['You asked for it', 'Denied by Opal']);
+  assert.deepEqual(titles(make('Cancelled', { approver: 'Opal', decidedAt: '2026-12-13T15:00:00Z' })), ['You asked for it', 'Approved by Opal', 'You cancelled it']);
+  assert.deepEqual(titles(make('Approved', { source: 'manager' })), ['Added by your manager']);
+  // Times are shown in the business's time zone: 17:00 UTC is 11:00 AM in Chicago.
+  assert.equal(requestHistory(make('Pending'), tz)[0].when, 'Dec 12, 2026 at 11:00 AM');
+  console.log('Time-off detail tests passed.');
+}

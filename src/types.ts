@@ -1,4 +1,4 @@
-export type Screen = 'login' | 'dashboard' | 'history' | 'schedule' | 'shift-changes' | 'time-off' | 'new-request' | 'alerts' | 'profile' | 'request-submitted';
+export type Screen = 'login' | 'dashboard' | 'history' | 'schedule' | 'shift-changes' | 'time-off' | 'time-off-detail' | 'new-request' | 'alerts' | 'profile' | 'request-submitted';
 export type LeaveType = 'Vacation' | 'Sick' | 'Personal' | 'Bereavement' | 'Other';
 
 export interface LoginFormState {
@@ -59,6 +59,17 @@ export interface TimeOffRequest {
   decisionNote?: string;
   /** The worker can still withdraw it. */
   canCancel?: boolean;
+  /** Who asked for it: the worker in this app, or the manager added it. */
+  source?: 'app' | 'manager';
+  /** Business local dates (YYYY-MM-DD), both days included. */
+  startDate?: string;
+  endDate?: string;
+  /** When it was asked for, decided and cancelled (ISO). */
+  submittedAt?: string;
+  decidedAt?: string;
+  cancelledAt?: string;
+  /** My shifts during pending or approved time off: approving doesn't take me off them. */
+  scheduledShifts?: (ShiftSummary & { assignmentId: string })[];
 }
 
 export interface Notification {
@@ -72,6 +83,8 @@ export interface Notification {
     label: string;
     type: 'view' | 'start' | 'open';
     targetScreen?: Screen;
+    /** The item to open on that screen, e.g. a time-off request id. */
+    targetId?: string;
   };
 }
 
