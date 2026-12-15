@@ -91,7 +91,7 @@ Week 1 to Week 2
 1. **Shift pickup, swap and call-out** (done, Dec 15). See the notes below.
 2. **Time-off request detail views for every status** (done). See the notes below.
 3. **Clock history with real session details** (done, Dec 15). See the notes below.
-4. **Notification filters, read states and deep links to the exact shift or request** (in review). See the notes below.
+4. **Notification filters, read states and deep links to the exact shift or request** (done, Dec 15). See the notes below.
 5. Search, filter and sort for the schedule and history.
 
 ### Step 1 notes: shift pickup, swap and call-out
