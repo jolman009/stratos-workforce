@@ -157,6 +157,25 @@ Week 3 to Week 5
 - Every major button in the current UI maps to a persisted workflow
 - Employees can complete the most common self-service tasks without dead ends
 
+### Step 5 notes: search, filter and sort
+
+- **This app only:** it searches what's already loaded, so no server change.
+- **Schedule:** above the shift list (the next-shift card stays as it is):
+  - A search box: shift name, weekday ("wednesday"), date ("Dec 17", "December 17", "12/17") or times.
+  - "When" chips: Next 2 weeks, Today, Next 7 days.
+  - Shift chips (one per shift name), shown when there's more than one name.
+  - Sort: Soonest first, Latest first, Longest first.
+  - "Showing N of M shifts", and a "Clear search and filters" button when nothing matches.
+  - An alert that points at a shift still finds it even if a filter would hide it.
+- **Clock History:**
+  - The same search box.
+  - Chips with counts: All, Late, Left early, With breaks, Unscheduled ("Late" and "Left early" use the same 5-minute grace as the labels).
+  - Sort: Newest first and Oldest first keep the pay-week groups; Most hours is one list.
+  - A summary line ("N of M clock-ins · X hrs · searching since Nov 15"). Search covers only what's loaded, so older clock-ins still need "Show older clock-ins".
+- **Kept while you move around:** the choices live in the feature hooks, so they're still set after opening a clock-in or swapping a shift; they clear on sign-out.
+- **Shared pieces:** `src/components/FilterChips.tsx` (Alerts uses it too), `src/components/SearchSortBar.tsx` and `src/lib/search.ts`.
+- **Tests:** `server/features.test.ts` ("Search, filter and sort tests").
+
 ## Phase 3: Manager and Approval Operations
 
 ### Timeline
@@ -272,23 +291,3 @@ The best next sprint is a Phase 1 sprint with these priorities:
 2. Add server validation and API tests for every existing targeted endpoint.
 3. Finish dead-end workflow removal in schedule, history, and notifications.
 4. Add a lightweight toast or inline-status system for success and failure feedback.
-
-### Step 5 notes: search, filter and sort
-
-- **This app only:** it searches what's already loaded, so no server change.
-- **Schedule:** above the shift list (the next-shift card stays as it is):
-  - A search box: shift name, weekday ("wednesday"), date ("Dec 17", "December 17", "12/17") or times.
-  - "When" chips: Next 2 weeks, Today, Next 7 days.
-  - Shift chips (one per shift name), shown when there's more than one name.
-  - Sort: Soonest first, Latest first, Longest first.
-  - "Showing N of M shifts", and a "Clear search and filters" button when nothing matches.
-  - An alert that points at a shift still finds it even if a filter would hide it.
-- **Clock History:**
-  - The same search box.
-  - Chips with counts: All, Late, Left early, With breaks, Unscheduled ("Late" and "Left early" use the same 5-minute grace as the labels).
-  - Sort: Newest first and Oldest first keep the pay-week groups; Most hours is one list.
-  - A summary line ("N of M clock-ins · X hrs · searching since Nov 15"). Search covers only what's loaded, so older clock-ins still need "Show older clock-ins".
-- **Kept while you move around:** the choices live in the feature hooks, so they're still set after opening a clock-in or swapping a shift; they clear on sign-out.
-- **Shared pieces:** `src/components/FilterChips.tsx` (Alerts uses it too), `src/components/SearchSortBar.tsx` and `src/lib/search.ts`.
-- **Tests:** `server/features.test.ts` ("Search, filter and sort tests").
-
