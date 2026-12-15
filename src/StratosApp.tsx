@@ -36,7 +36,9 @@ import {
   fetchTimeOff,
   fetchUpcomingShifts,
   getSupabase,
+  greetingFor,
   markAlertRead,
+  nextShiftMessage,
   markAllAlertsRead,
   punch,
   requestTimeOff,
@@ -113,8 +115,9 @@ function formatShiftDate(date: Date) {
   };
 }
 
-function formatClockTime(date: Date) {
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+/** A time like "09:05 PM", in the worker's time zone (the business's) when known, else this device's. */
+function formatClockTime(date: Date, tz?: string) {
+  return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) });
 }
 
 function formatBreakDuration(totalSeconds: number) {
@@ -131,6 +134,9 @@ function getTodayDateInputValue() {
   // The local date (not UTC), so late-evening requests don't jump to tomorrow.
   return new Date().toLocaleDateString('en-CA');
 }
+
+/** How often to check the admin dashboard for new alerts while the app is open. */
+const ALERTS_POLL_MS = 15_000;
 
 export default function StratosApp() {
   const initialState = getInitialState();
@@ -243,22 +249,37 @@ export default function StratosApp() {
     };
   }, []);
 
-  // Keep the clock and alerts in step with the server: every minute, and when the app comes back to the front.
+  // Keep the clock and alerts in step with the server while the app is on screen:
+  // alerts every 15 seconds, the clock every minute, and everything (shifts too) when the app comes back to the front.
   useEffect(() => {
     if (!isAuthenticated) return;
-    const sync = () => {
-      if (document.visibilityState === 'visible') {
-        void refreshClock();
-        void refreshAlerts();
-      }
+    const visible = () => document.visibilityState === 'visible';
+    const alertsTimer = window.setInterval(() => {
+      if (visible()) void refreshAlerts();
+    }, ALERTS_POLL_MS);
+    const clockTimer = window.setInterval(() => {
+      if (visible()) void refreshClock();
+    }, 60_000);
+    const onReturn = () => {
+      if (!visible()) return;
+      void refreshClock();
+      void refreshAlerts();
+      if (me) void refreshShifts(me.tz);
     };
-    const interval = window.setInterval(sync, 60_000);
-    document.addEventListener('visibilitychange', sync);
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('focus', onReturn);
     return () => {
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', sync);
+      window.clearInterval(alertsTimer);
+      window.clearInterval(clockTimer);
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('focus', onReturn);
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, me]);
+
+  // Opening the Alerts screen always fetches the latest, without waiting for the next poll.
+  useEffect(() => {
+    if (isAuthenticated && currentScreen === 'alerts') void refreshAlerts();
+  }, [isAuthenticated, currentScreen]);
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -638,11 +659,13 @@ export default function StratosApp() {
     <Layout currentScreen="dashboard" onNavigate={navigateTo} user={user} banner={mutationBanner}>
       <section className="mb-10 pt-4">
         <h2 className="font-headline font-extrabold text-[3.5rem] leading-[1.1] text-primary tracking-tight mb-2">
-          Good Morning,
+          {greetingFor(Date.now(), me?.tz)},
           <br />
           {user.name.split(' ')[0]}.
         </h2>
-        <p className="text-on-surface-variant font-medium text-lg">Ready to begin your scheduled shift?</p>
+        <p className="text-on-surface-variant font-medium text-lg">
+          {clockState.isClockedIn ? 'You are on the clock.' : currentShift ? 'Ready to begin your scheduled shift?' : 'No shift coming up right now.'}
+        </p>
       </section>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="md:col-span-2">
@@ -655,7 +678,8 @@ export default function StratosApp() {
             isBreakActive={clockState.isBreakActive}
             breakTimeRemaining={breakTimeRemaining}
             elapsedTime={formatHoursAndMinutes(totalWorkedSeconds)}
-            startTime={clockState.lastClockInAt ? formatClockTime(new Date(clockState.lastClockInAt)) : undefined}
+            startTime={clockState.lastClockInAt ? formatClockTime(new Date(clockState.lastClockInAt), me?.tz) : undefined}
+            shiftMessage={nextShiftMessage(currentShift, Date.now(), me?.tz)}
           />
         </div>
         <ProgressCard progress={Math.floor(totalWorkedSeconds / 60)} />

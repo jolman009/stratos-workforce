@@ -85,3 +85,26 @@ assert.equal(shiftAlert.unread, false);
 assert.equal(shiftAlert.action?.targetScreen, 'schedule');
 
 console.log('Admin mapping tests passed.');
+
+// ---------- dashboard greeting and next shift ----------
+{
+  const { greetingFor, nextShiftMessage } = await import('../src/api/admin');
+  const chicago = 'America/Chicago';
+  // 9 PM in Chicago is 3 AM UTC the next day: the greeting follows the worker's zone, not UTC.
+  const ninePmCentral = Date.parse('2026-12-15T03:00:00Z');
+  assert.equal(greetingFor(ninePmCentral, chicago), 'Good Evening');
+  assert.equal(greetingFor(Date.parse('2026-12-15T15:00:00Z'), chicago), 'Good Morning'); // 9 AM
+  assert.equal(greetingFor(Date.parse('2026-12-15T20:00:00Z'), chicago), 'Good Afternoon'); // 2 PM
+  assert.equal(greetingFor(Date.parse('2026-12-15T09:00:00Z'), chicago), 'Good Evening'); // 3 AM
+
+  const shift = (startUtc: string) => ({ id: 'a1', date: '', day: '', location: 'Warehouse', status: 'Upcoming' as const, startTime: '', endTime: '', break: '—', total: '', startUtc });
+  assert.equal(nextShiftMessage(undefined, ninePmCentral, chicago), 'You have no upcoming shifts in the next two weeks.');
+  // Tomorrow 7 AM Chicago = 13:00 UTC on Dec 15.
+  assert.equal(nextShiftMessage(shift('2026-12-15T13:00:00Z'), ninePmCentral, chicago), 'Your next shift at Warehouse starts tomorrow at 07:00 AM.');
+  // 10 PM tonight Chicago.
+  assert.equal(nextShiftMessage(shift('2026-12-15T04:00:00Z'), ninePmCentral, chicago), 'Your next shift at Warehouse starts today at 10:00 PM.');
+  // Later in the week.
+  assert.equal(nextShiftMessage(shift('2026-12-18T15:30:00Z'), ninePmCentral, chicago), 'Your next shift at Warehouse starts on Friday, Dec 18 at 09:30 AM.');
+  // Already running.
+  assert.equal(nextShiftMessage(shift('2026-12-15T02:00:00Z'), ninePmCentral, chicago), 'Your shift at Warehouse started at 08:00 PM.');
+}

@@ -66,6 +66,8 @@ async function call<T>(path: string, init: RequestInit & { json?: unknown } = {}
   const t = await token();
   if (!t) throw new AdminApiError(401, 'Please sign in.');
   const res = await fetch(`${ADMIN_URL}/api${path}`, {
+    // Always ask the server, never a saved copy, so new alerts and shifts show up.
+    cache: 'no-store',
     ...init,
     headers: {
       Authorization: `Bearer ${t}`,
@@ -202,8 +204,34 @@ export async function fetchUpcomingShifts(tz: string): Promise<Shift[]> {
         endTime: dayParts(a.shift.endUtc, tz).time,
         break: '—',
         total: hrs(mins),
+        startUtc: a.shift.startUtc,
       } satisfies Shift;
     });
+}
+
+/**
+ * "Good Morning" / "Good Afternoon" / "Good Evening", from the clock in the worker's time zone
+ * (the business's zone from their account), so it's right even if the phone or browser is set to another zone.
+ */
+export function greetingFor(now: number, tz?: string): string {
+  const local = DateTime.fromMillis(now).setZone(tz || 'local');
+  const hour = (local.isValid ? local : DateTime.fromMillis(now)).hour;
+  if (hour >= 5 && hour < 12) return 'Good Morning';
+  if (hour >= 12 && hour < 17) return 'Good Afternoon';
+  return 'Good Evening';
+}
+
+/** The line on the Clock In card about the worker's next shift (the first entry of fetchUpcomingShifts). */
+export function nextShiftMessage(shift: Shift | undefined, now: number, tz?: string): string {
+  if (!shift?.startUtc) return 'You have no upcoming shifts in the next two weeks.';
+  const zone = tz || 'local';
+  const start = DateTime.fromISO(shift.startUtc).setZone(zone);
+  const today = DateTime.fromMillis(now).setZone(zone).startOf('day');
+  const time = start.toFormat('hh:mm a');
+  if (start.toMillis() <= now) return `Your shift at ${shift.location} started at ${time}.`;
+  const daysAway = Math.round(start.startOf('day').diff(today, 'days').days);
+  const when = daysAway === 0 ? 'today' : daysAway === 1 ? 'tomorrow' : `on ${start.toFormat('cccc, LLL d')}`;
+  return `Your next shift at ${shift.location} starts ${when} at ${time}.`;
 }
 
 /** My clock-ins over the last 30 days, newest first. */
