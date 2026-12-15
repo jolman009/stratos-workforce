@@ -221,7 +221,7 @@ Week 6 to Week 8
 
 ### Delivery plan (one step at a time; admin site first, this app where workers see it)
 
-1. **Fix clock punches** (in review). See the notes below.
+1. **Fix clock punches** (done, Dec 15). See the notes below.
    - Admin server: add, change or delete a punch, with a required reason. The server checks the order still makes sense (in, breaks, out; no overlaps; nothing in the future).
    - Each fix is stored on the punch (who, when, why), written to the audit log with before and after, and sends the worker an alert.
    - Admin site: a "Fix" button on each clock-in on the Time punches page, and a quick "Add missing clock-out" for anyone still clocked in well after their shift ended.
