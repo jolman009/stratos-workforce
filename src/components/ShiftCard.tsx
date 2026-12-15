@@ -5,16 +5,21 @@ interface ShiftCardProps {
   shift: Shift;
   variant?: 'history' | 'schedule';
   key?: string | number;
+  /** Schedule only: makes the card a button (e.g. to swap or call out). */
+  onSelect?: (shift: Shift) => void;
 }
 
-export function ShiftCard({ shift, variant = 'history' }: ShiftCardProps) {
+export function ShiftCard({ shift, variant = 'history', onSelect }: ShiftCardProps) {
   const isCompleted = shift.status === 'Completed';
   const isUpcoming = shift.status === 'Upcoming';
   const isInProgress = shift.status === 'In Progress';
 
   if (variant === 'schedule') {
+    const Tag = onSelect ? 'button' : 'div';
     return (
-      <div className={`rounded-xl p-5 flex items-center justify-between transition-colors cursor-pointer ${
+      <Tag
+        {...(onSelect ? { type: 'button' as const, onClick: () => onSelect(shift), 'aria-label': `${shift.day} ${shift.date}, ${shift.startTime} to ${shift.endTime}: swap or call out` } : {})}
+        className={`w-full text-left rounded-xl p-5 flex items-center justify-between transition-colors ${onSelect ? 'cursor-pointer' : ''} ${
         isInProgress ? 'bg-surface-container-highest border border-primary/20' : 'bg-surface-container-low hover:bg-surface-container-highest'
       } ${isCompleted ? 'opacity-70 grayscale-[0.5]' : ''}`}>
         <div className="flex items-center gap-4">
@@ -36,7 +41,7 @@ export function ShiftCard({ shift, variant = 'history' }: ShiftCardProps) {
         }`}>
           {shift.status}
         </div>
-      </div>
+      </Tag>
     );
   }
 

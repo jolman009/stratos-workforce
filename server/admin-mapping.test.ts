@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { countBusinessDays, relativeTime, toClockState, toNotification, toTimeOffRequest, type ClockStatus, type ServerTimeOff } from '../src/api/admin';
+import { countBusinessDays, relativeTime, toClockState, toNotification, toShiftChangeRequest, toShiftSummary, toTimeOffRequest, type ClockStatus, type ServerShiftRequest, type ServerTimeOff } from '../src/api/admin';
 
 // The admin server's status becomes the app's timer state, shifted onto this device's clock.
 const serverNow = new Date(Date.now() - 5 * 60_000); // pretend the phone is 5 minutes fast
@@ -107,4 +107,64 @@ console.log('Admin mapping tests passed.');
   assert.equal(nextShiftMessage(shift('2026-12-18T15:30:00Z'), ninePmCentral, chicago), 'Your next shift at Warehouse starts on Friday, Dec 18 at 09:30 AM.');
   // Already running.
   assert.equal(nextShiftMessage(shift('2026-12-15T02:00:00Z'), ninePmCentral, chicago), 'Your shift at Warehouse started at 08:00 PM.');
+}
+
+// ---------- shift changes: pickups and swaps ----------
+{
+  const tz = 'America/Chicago';
+  const ana = { id: 'w1', name: 'Ana Able' };
+  const bo = { id: 'w2', name: 'Bo Baker' };
+  const morning = { id: 's1', name: 'Morning', localDate: '2026-12-18', startUtc: '2026-12-18T13:00:00Z', endUtc: '2026-12-18T21:00:00Z' };
+  const night = { id: 's2', name: 'Night', localDate: '2026-12-19', startUtc: '2026-12-20T03:00:00Z', endUtc: '2026-12-20T11:00:00Z' };
+  const base: ServerShiftRequest = {
+    id: 'r1',
+    type: 'PICKUP',
+    status: 'PENDING',
+    requester: ana,
+    shift: morning,
+    coworker: null,
+    note: '',
+    decidedBy: null,
+    decisionNote: '',
+    direction: 'OUTGOING',
+    canCancel: true,
+    canRespond: false,
+  };
+
+  assert.deepEqual(toShiftSummary(morning, tz), { id: 's1', name: 'Morning', day: 'FRI', date: 'Dec 18', time: '07:00 AM - 03:00 PM', startUtc: morning.startUtc });
+  // A night shift is shown on the local day it starts (9 PM Saturday in Chicago).
+  assert.equal(toShiftSummary(night, tz).day, 'SAT');
+
+  const pickup = toShiftChangeRequest(base, tz);
+  assert.equal(pickup.title, 'Pick up Morning');
+  assert.equal(pickup.status, 'Pending');
+  assert.equal(pickup.gets?.id, 's1');
+  assert.equal(pickup.gives, null);
+
+  // Ana asks Bo: Ana gives her Night shift and gets Bo's Morning shift.
+  const swap = { ...base, type: 'SWAP' as const, status: 'WAITING_FOR_COWORKER' as const, coworker: bo, giveShift: night };
+  const sent = toShiftChangeRequest(swap, tz);
+  assert.equal(sent.title, 'Swap with Bo Baker');
+  assert.equal(sent.status, 'Waiting for coworker');
+  assert.equal(sent.gives?.id, 's2');
+  assert.equal(sent.gets?.id, 's1');
+
+  // Bo sees the same request the other way round.
+  const received = toShiftChangeRequest({ ...swap, direction: 'INCOMING', canCancel: false, canRespond: true }, tz);
+  assert.equal(received.title, 'Ana Able wants to swap with you');
+  assert.equal(received.direction, 'incoming');
+  assert.equal(received.gives?.id, 's1');
+  assert.equal(received.gets?.id, 's2');
+  assert.equal(received.canRespond, true);
+
+  // A swap whose own shift was removed meanwhile still shows.
+  assert.equal(toShiftChangeRequest({ ...swap, giveShift: null }, tz).gives, null);
+
+  // Alerts about open shifts, pickups and swaps open the Shift Changes screen.
+  const alert = (kind: string) => toNotification({ id: 'x', kind, title: '', body: '', read: false, createdAt: '2026-12-12T17:45:00Z' }, NOW).action;
+  assert.deepEqual(alert('OPEN'), { label: 'View Open Shifts', type: 'view', targetScreen: 'shift-changes' });
+  assert.deepEqual(alert('SWAP_REQUEST'), { label: 'Answer Request', type: 'view', targetScreen: 'shift-changes' });
+  assert.equal(alert('SWAP_DECLINED')?.targetScreen, 'shift-changes');
+  assert.equal(alert('PICKUP_DENIED')?.targetScreen, 'shift-changes');
+  assert.equal(alert('CALLOUT')?.targetScreen, 'schedule');
 }
