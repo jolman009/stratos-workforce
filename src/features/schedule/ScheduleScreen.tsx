@@ -1,6 +1,7 @@
 import { ReactNode, useState } from 'react';
 import { ArrowLeftRight, ChevronRight, Search, Settings, Timer, Users } from 'lucide-react';
 import Layout from '../../components/Layout';
+import { useScrollToFocus } from '../../lib/useScrollToFocus';
 import { ShiftCard } from '../../components/ShiftCard';
 import { Screen, Shift, User } from '../../types';
 import type { ClockController } from '../clock/useClock';
@@ -9,6 +10,8 @@ import type { ShiftChangesController } from '../shift-changes/useShiftChanges';
 
 interface ScheduleScreenProps {
   banner?: ReactNode;
+  /** Set when an alert opened this screen: the shift (shift id) to point out. */
+  focusShiftId?: string | null;
   clock: Pick<ClockController, 'clockState' | 'clockIn' | 'startBreak' | 'stopBreak'>;
   nextShift?: Shift;
   onNavigate: (screen: Screen) => void;
@@ -22,10 +25,12 @@ interface ScheduleScreenProps {
  * Weekly Schedule: the next shift with a clock button, then every upcoming shift. Tapping a
  * shift opens its actions (swap, call out); the Shift Changes card leads to open shifts and requests.
  */
-export function ScheduleScreen({ banner, clock, nextShift, onNavigate, shiftChanges, upcomingShifts, user }: ScheduleScreenProps) {
+export function ScheduleScreen({ banner, focusShiftId, clock, nextShift, onNavigate, shiftChanges, upcomingShifts, user }: ScheduleScreenProps) {
   const { clockState, clockIn, startBreak, stopBreak } = clock;
   const [selected, setSelected] = useState<Shift | null>(null);
   const { needsAnswer, openShifts } = shiftChanges;
+  const focused = focusShiftId ? upcomingShifts.find((s) => s.shiftId === focusShiftId) : undefined;
+  useScrollToFocus(focused?.id);
   const changesHint =
     needsAnswer > 0
       ? `${needsAnswer} swap request${needsAnswer === 1 ? '' : 's'} waiting for your answer`
@@ -50,6 +55,11 @@ export function ScheduleScreen({ banner, clock, nextShift, onNavigate, shiftChan
           })}
         </div>
       </section>
+      {focusShiftId && !focused && (
+        <p role="status" className="mb-6 rounded-xl bg-surface-container-high px-4 py-3 text-sm text-on-surface-variant">
+          That shift isn’t on your upcoming schedule anymore. It may have ended, been moved to someone else, or been removed.
+        </p>
+      )}
       <section className="space-y-6">
         <div className="group relative bg-surface-container-lowest rounded-xl p-6 shadow-[0px_20px_40px_rgba(7,30,39,0.06)] overflow-hidden border border-outline-variant/10">
           <div className="absolute top-0 right-0 w-32 h-32 bg-primary-container/5 rounded-full -mr-12 -mt-12"></div>
@@ -111,7 +121,7 @@ export function ScheduleScreen({ banner, clock, nextShift, onNavigate, shiftChan
         <div className="space-y-4">
           {upcomingShifts.length > 0 && <p className="text-xs text-on-surface-variant">Tap a shift to swap it or call out.</p>}
           {upcomingShifts.map((shift) => (
-            <ShiftCard key={shift.id} shift={shift} variant="schedule" onSelect={setSelected} />
+            <ShiftCard key={shift.id} shift={shift} variant="schedule" onSelect={setSelected} highlight={shift.id === focused?.id} />
           ))}
         </div>
       </section>

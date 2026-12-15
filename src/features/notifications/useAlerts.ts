@@ -1,12 +1,15 @@
 import { useCallback, useState } from 'react';
-import { fetchAlerts, markAlertRead, markAllAlertsRead } from '../../api/admin';
+import { fetchAlerts, markAllAlertsRead, setAlertRead } from '../../api/admin';
 import type { Feedback } from '../../lib/feedback';
 import { Notification } from '../../types';
+import type { AlertFilter } from './alertFilters';
 
 /** The worker's alerts inbox, kept in the admin dashboard. Read marks are saved there too. */
 export function useAlerts({ feedback }: { feedback: Pick<Feedback, 'showError'> }) {
   const { showError } = feedback;
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  // Kept here (not in the screen) so the chosen filter is still on when the worker comes back from an alert.
+  const [filter, setFilter] = useState<AlertFilter>('all');
 
   const refresh = useCallback(async () => {
     try {
@@ -16,17 +19,21 @@ export function useAlerts({ feedback }: { feedback: Pick<Feedback, 'showError'> 
     }
   }, [showError]);
 
-  /** Shows it as read right away, and puts it back if the server says no. */
-  const markRead = async (notification: Notification) => {
-    if (!notification.unread) return;
-    setNotifications((prev) => prev.map((n) => (n.id === notification.id ? { ...n, unread: false } : n)));
+  /** Shows the change right away, and puts it back if the server says no. */
+  const setRead = async (notification: Notification, read: boolean) => {
+    if (notification.unread === !read) return;
+    const apply = (unread: boolean) => setNotifications((prev) => prev.map((n) => (n.id === notification.id ? { ...n, unread } : n)));
+    apply(!read);
     try {
-      await markAlertRead(notification.id);
+      await setAlertRead(notification.id, read);
     } catch (error) {
-      setNotifications((prev) => prev.map((n) => (n.id === notification.id ? { ...n, unread: true } : n)));
-      showError('Could not mark the alert as read.', error);
+      apply(read);
+      showError(read ? 'Could not mark the alert as read.' : 'Could not mark the alert as unread.', error);
     }
   };
+
+  const markRead = (notification: Notification) => setRead(notification, true);
+  const toggleRead = (notification: Notification) => setRead(notification, notification.unread);
 
   const markAllRead = async () => {
     const before = notifications;
@@ -39,8 +46,13 @@ export function useAlerts({ feedback }: { feedback: Pick<Feedback, 'showError'> 
     }
   };
 
-  const reset = () => setNotifications([]);
+  const reset = () => {
+    setNotifications([]);
+    setFilter('all');
+  };
   const unreadCount = notifications.filter((n) => n.unread).length;
 
-  return { notifications, unreadCount, refresh, markRead, markAllRead, reset };
+  return { notifications, unreadCount, filter, setFilter, refresh, markRead, toggleRead, markAllRead, reset };
 }
+
+export type AlertsController = ReturnType<typeof useAlerts>;

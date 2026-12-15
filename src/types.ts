@@ -41,6 +41,8 @@ export interface Shift {
   teamLeader?: string;
   /** When the shift starts (ISO, UTC). Only set for shifts from the admin dashboard. */
   startUtc?: string;
+  /** The shift's own id (`id` is the worker's assignment to it). Alerts link to shifts by this. */
+  shiftId?: string;
 }
 
 export interface TimeOffRequest {
@@ -72,8 +74,13 @@ export interface TimeOffRequest {
   scheduledShifts?: (ShiftSummary & { assignmentId: string })[];
 }
 
+/** Which part of the app an alert is about; the Alerts screen filters by it. */
+export type AlertCategory = 'schedule' | 'shift-changes' | 'time-off';
+
 export interface Notification {
   id: string;
+  /** Set for alerts from the admin dashboard. */
+  category?: AlertCategory;
   type: 'approval' | 'reminder' | 'update';
   title: string;
   message: string;
@@ -83,7 +90,7 @@ export interface Notification {
     label: string;
     type: 'view' | 'start' | 'open';
     targetScreen?: Screen;
-    /** The item to open on that screen, e.g. a time-off request id. */
+    /** The item to open on that screen: a time-off request id, or a shift id on Schedule and Shift Changes. */
     targetId?: string;
   };
 }

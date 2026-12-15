@@ -1,5 +1,6 @@
 import { MapPin, Users, ChevronRight } from 'lucide-react';
 import { Shift } from '../types';
+import { FOCUS_RING } from '../lib/useScrollToFocus';
 
 interface ShiftCardProps {
   shift: Shift;
@@ -7,9 +8,11 @@ interface ShiftCardProps {
   key?: string | number;
   /** Schedule only: makes the card a button (e.g. to swap or call out). */
   onSelect?: (shift: Shift) => void;
+  /** The shift an alert pointed to: ringed and scrolled into view. */
+  highlight?: boolean;
 }
 
-export function ShiftCard({ shift, variant = 'history', onSelect }: ShiftCardProps) {
+export function ShiftCard({ shift, variant = 'history', onSelect, highlight = false }: ShiftCardProps) {
   const isCompleted = shift.status === 'Completed';
   const isUpcoming = shift.status === 'Upcoming';
   const isInProgress = shift.status === 'In Progress';
@@ -19,7 +22,9 @@ export function ShiftCard({ shift, variant = 'history', onSelect }: ShiftCardPro
     return (
       <Tag
         {...(onSelect ? { type: 'button' as const, onClick: () => onSelect(shift), 'aria-label': `${shift.day} ${shift.date}, ${shift.startTime} to ${shift.endTime}: swap or call out` } : {})}
-        className={`w-full text-left rounded-xl p-5 flex items-center justify-between transition-colors ${onSelect ? 'cursor-pointer' : ''} ${
+        data-focus={highlight ? 'true' : undefined}
+        aria-current={highlight ? 'true' : undefined}
+        className={`w-full text-left rounded-xl p-5 flex items-center justify-between transition-colors ${onSelect ? 'cursor-pointer' : ''} ${highlight ? FOCUS_RING : ''} ${
         isInProgress ? 'bg-surface-container-highest border border-primary/20' : 'bg-surface-container-low hover:bg-surface-container-highest'
       } ${isCompleted ? 'opacity-70 grayscale-[0.5]' : ''}`}>
         <div className="flex items-center gap-4">

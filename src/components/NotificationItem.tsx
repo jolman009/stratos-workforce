@@ -6,9 +6,11 @@ interface NotificationItemProps {
   notification: Notification;
   onAction?: (notification: Notification) => void;
   onOpen?: (notification: Notification) => void;
+  /** Mark it read, or unread again to come back to it later. */
+  onToggleRead?: (notification: Notification) => void;
 }
 
-export function NotificationItem({ notification, onAction, onOpen }: NotificationItemProps) {
+export function NotificationItem({ notification, onAction, onOpen, onToggleRead }: NotificationItemProps) {
   const Icon = notification.type === 'approval' ? CheckCircle2 : 
                notification.type === 'reminder' ? AlarmClock : 
                notification.type === 'update' ? Calendar : CalendarDays;
@@ -39,26 +41,40 @@ export function NotificationItem({ notification, onAction, onOpen }: Notificatio
           <span className="text-[11px] font-medium text-on-surface-variant">{notification.time}</span>
         </div>
         <p className="text-on-surface-variant text-sm leading-relaxed">{notification.message}</p>
-        {notification.action && (
-          <div className="mt-3 flex gap-2">
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onAction?.(notification);
-              }}
-              className={`text-xs font-bold px-4 py-1.5 rounded-lg transition-colors ${
-              notification.action.type === 'start' 
-                ? 'bg-secondary text-white hover:opacity-90' 
-                : 'bg-surface-container-highest text-primary hover:bg-primary hover:text-white'
-            }`}
-            >
-              {notification.action.label}
-            </button>
+        {(notification.action || onToggleRead) && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            {notification.action && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onAction?.(notification);
+                }}
+                className={`text-xs font-bold px-4 py-1.5 rounded-lg transition-colors ${
+                  notification.action.type === 'start'
+                    ? 'bg-secondary text-white hover:opacity-90'
+                    : 'bg-surface-container-highest text-primary hover:bg-primary hover:text-white'
+                }`}
+              >
+                {notification.action.label}
+              </button>
+            )}
+            {onToggleRead && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onToggleRead(notification);
+                }}
+                className="text-xs font-semibold text-on-surface-variant hover:text-primary hover:underline"
+              >
+                {notification.unread ? 'Mark as read' : 'Mark as unread'}
+              </button>
+            )}
           </div>
         )}
       </div>
-      {notification.unread && <div className="w-2 h-2 rounded-full bg-primary mt-2"></div>}
+      {notification.unread && <div className="w-2 h-2 rounded-full bg-primary mt-2" aria-label="Unread"></div>}
     </div>
   );
 }

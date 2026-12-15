@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { DateTime } from 'luxon';
-import type { ClockSession, ClockState, LeaveType, Notification, OpenShift, Shift, ShiftChangeRequest, ShiftChangeStatus, ShiftSummary, SwapOption, TimeOffRequest, User } from '../types';
+import type { AlertCategory, ClockSession, ClockState, LeaveType, Notification, OpenShift, Shift, ShiftChangeRequest, ShiftChangeStatus, ShiftSummary, SwapOption, TimeOffRequest, User } from '../types';
 
 /**
  * Talks to the admin dashboard (schedule-me-now). That app owns the real data: accounts,
@@ -236,6 +236,7 @@ export async function fetchUpcomingShifts(tz: string): Promise<Shift[]> {
         break: '—',
         total: hrs(mins),
         startUtc: a.shift.startUtc,
+        shiftId: a.shift.id,
       } satisfies Shift;
     });
 }
@@ -379,6 +380,8 @@ export interface ServerAlert {
   kind: string;
   /** Set on time-off decisions: the request it's about. */
   timeOffId?: string | null;
+  /** The shift it's about, when there is one. */
+  shiftId?: string | null;
   title: string;
   body: string;
   read: boolean;
@@ -397,25 +400,42 @@ export function relativeTime(iso: string, now = Date.now()) {
 
 /** Alerts about pickups, swaps and open shifts open the Shift Changes screen. */
 const SHIFT_CHANGE_KINDS = /^(OPEN|PICKUP_|SWAP_)/;
+/** The worker no longer has the shift these are about, so there's nothing to point at on the Schedule. */
+const SHIFT_GONE_KINDS = new Set(['UNASSIGNED', 'CALLOUT']);
 
-/** Fit an alert into this app's notification card, with a button to the right screen. */
+/** Which filter on the Alerts screen an alert kind belongs to. */
+export function alertCategory(kind: string): AlertCategory {
+  if (kind.startsWith('TIME_OFF')) return 'time-off';
+  if (SHIFT_CHANGE_KINDS.test(kind)) return 'shift-changes';
+  return 'schedule';
+}
+
+/** Fit an alert into this app's notification card, with a button to the exact shift or request. */
 export function toNotification(a: ServerAlert, now = Date.now()): Notification {
-  const timeOff = a.kind.startsWith('TIME_OFF');
-  const shiftChange = SHIFT_CHANGE_KINDS.test(a.kind);
+  const category = alertCategory(a.kind);
+  const shiftId = a.shiftId ?? undefined;
+  let action: Notification['action'];
+  if (category === 'time-off') {
+    action = a.timeOffId
+      ? { label: 'View Request', type: 'view', targetScreen: 'time-off-detail', targetId: a.timeOffId }
+      : { label: 'View Requests', type: 'view', targetScreen: 'time-off' };
+  } else if (category === 'shift-changes') {
+    const label = a.kind === 'OPEN' ? (shiftId ? 'View Open Shift' : 'View Open Shifts') : a.kind === 'SWAP_REQUEST' ? 'Answer Request' : shiftId ? 'View Request' : 'View Shift Changes';
+    action = { label, type: 'view', targetScreen: 'shift-changes', ...(shiftId ? { targetId: shiftId } : {}) };
+  } else if (shiftId && !SHIFT_GONE_KINDS.has(a.kind)) {
+    action = { label: 'View Shift', type: 'open', targetScreen: 'schedule', targetId: shiftId };
+  } else {
+    action = { label: 'View Schedule', type: 'open', targetScreen: 'schedule' };
+  }
   return {
     id: a.id,
+    category,
     type: a.kind === 'TIME_OFF_APPROVED' ? 'approval' : a.kind === 'OPEN' || a.kind === 'SWAP_REQUEST' ? 'reminder' : 'update',
     title: a.title,
     message: a.body,
     time: relativeTime(a.createdAt, now),
     unread: !a.read,
-    action: timeOff
-      ? a.timeOffId
-        ? { label: 'View Request', type: 'view', targetScreen: 'time-off-detail', targetId: a.timeOffId }
-        : { label: 'View Requests', type: 'view', targetScreen: 'time-off' }
-      : shiftChange
-        ? { label: a.kind === 'OPEN' ? 'View Open Shifts' : a.kind === 'SWAP_REQUEST' ? 'Answer Request' : 'View Shift Changes', type: 'view', targetScreen: 'shift-changes' }
-        : { label: 'View Schedule', type: 'open', targetScreen: 'schedule' },
+    action,
   };
 }
 
@@ -424,7 +444,8 @@ export async function fetchAlerts(): Promise<Notification[]> {
   return alerts.map((a) => toNotification(a));
 }
 
-export const markAlertRead = (id: string) => call<ServerAlert>(`/me/alerts/${encodeURIComponent(id)}/read`, { method: 'POST', json: { read: true } });
+/** Mark one alert read, or unread again. */
+export const setAlertRead = (id: string, read: boolean) => call<ServerAlert>(`/me/alerts/${encodeURIComponent(id)}/read`, { method: 'POST', json: { read } });
 export const markAllAlertsRead = () => call<{ marked: number }>('/me/alerts/read-all', { method: 'POST' });
 
 // ---------- shift changes: pickups, swaps and call-outs ----------

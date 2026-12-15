@@ -10,7 +10,7 @@ import {
   respondToSwap,
 } from '../../api/admin';
 import type { Feedback } from '../../lib/feedback';
-import { OpenShift, Shift, ShiftChangeRequest, SwapOption } from '../../types';
+import { OpenShift, Shift, ShiftChangeRequest, ShiftChangeStatus, SwapOption } from '../../types';
 
 interface UseShiftChangesOptions {
   feedback: Pick<Feedback, 'showError' | 'showNotice' | 'clearError'>;
@@ -111,3 +111,21 @@ export function useShiftChanges({ feedback, tz, onScheduleChanged }: UseShiftCha
 }
 
 export type ShiftChangesController = ReturnType<typeof useShiftChanges>;
+
+/** What an alert about a shift points to on the Shift Changes screen. */
+export type ShiftChangeFocus = { kind: 'request'; id: string } | { kind: 'open-shift'; id: string } | null;
+
+const STILL_OPEN: ShiftChangeStatus[] = ['Waiting for coworker', 'Pending'];
+
+/**
+ * Find the request (or open shift) an alert's shift is about: a swap waiting for my answer first,
+ * then one still in progress, then any request with that shift, then the open shift itself.
+ */
+export function findShiftChangeFocus(requests: ShiftChangeRequest[], openShifts: OpenShift[], shiftId: string | null | undefined): ShiftChangeFocus {
+  if (!shiftId) return null;
+  const withShift = requests.filter((r) => r.gets?.id === shiftId || r.gives?.id === shiftId);
+  const request = withShift.find((r) => r.canRespond) ?? withShift.find((r) => STILL_OPEN.includes(r.status)) ?? withShift[0];
+  if (request) return { kind: 'request', id: request.id };
+  const open = openShifts.find((s) => s.id === shiftId);
+  return open ? { kind: 'open-shift', id: open.id } : null;
+}

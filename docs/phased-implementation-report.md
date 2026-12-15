@@ -89,9 +89,9 @@ Week 1 to Week 2
 ### Delivery plan (one pair of PRs per step: admin dashboard + this app)
 
 1. **Shift pickup, swap and call-out** (done, Dec 15). See the notes below.
-2. **Time-off request detail views for every status** (in review). See the notes below.
-3. **Clock history with real session details** (in review). See the notes below.
-4. Notification filters, read states and deep links to the exact shift or request.
+2. **Time-off request detail views for every status** (done). See the notes below.
+3. **Clock history with real session details** (done, Dec 15). See the notes below.
+4. **Notification filters, read states and deep links to the exact shift or request** (in review). See the notes below.
 5. Search, filter and sort for the schedule and history.
 
 ### Step 1 notes: shift pickup, swap and call-out
@@ -117,6 +117,18 @@ Week 1 to Week 2
 - The last 30 days load first; "Show older clock-ins" goes back 30 days at a time, up to a year. The list reloads when the screen opens, after a clock-out and when the app comes back to the front.
 - The admin server now sends each session's id (its clock-in punch) and a list of its breaks.
 
+
+### Step 4 notes: notification filters, read states and deep links
+
+- **This app only:** the admin server already sent each alert's shift id and could mark an alert unread, so no server or database change was needed.
+- **Filters:** chips at the top of Alerts: All, Unread, Schedule, Shift changes and Time off. Each chip shows how many unread alerts it holds. The chosen chip stays on when the worker opens an alert and comes back.
+- **Read states:** each alert has "Mark as read" or "Mark as unread". Tapping an alert still marks it read, and "Mark all read" is unchanged. Changes show at once and are undone if the server refuses.
+- **Deep links:**
+  - Schedule alerts (scheduled, changed) open the Schedule with that shift ringed and scrolled into view. Alerts about a shift the worker no longer has (removed, called out) open the Schedule as before.
+  - Shift-change alerts open Shift Changes at the request with that shift: one waiting for the worker's answer first, then one still in progress, then any other. An open-shift alert points at the open shift.
+  - Time-off alerts still open the exact request.
+  - If the shift or request is gone, the screen says so instead of pointing at nothing.
+- **Tests:** `alertCategory` and `toNotification` links in `server/admin-mapping.test.ts`; filters, counts and `findShiftChangeFocus` in `server/features.test.ts`.
 ### Timeline
 
 Week 3 to Week 5

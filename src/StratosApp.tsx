@@ -48,6 +48,9 @@ export default function StratosApp() {
   const alerts = useAlerts({ feedback });
   const profile = useProfile({ feedback });
   const shiftChanges = useShiftChanges({ feedback, tz: me?.tz, onScheduleChanged: () => me && shifts.refresh(me.tz) });
+  // The shift an alert just opened on Schedule or Shift Changes; forgotten once the worker leaves that screen.
+  const [focus, setFocus] = useState<{ screen: Screen; shiftId: string } | null>(null);
+  const focusShiftId = (screen: Screen) => (focus?.screen === screen ? focus.shiftId : null);
 
   /** After Supabase sign-in: check this is a worker account, then load their data. */
   const loadWorker = useCallback(async () => {
@@ -95,6 +98,10 @@ export default function StratosApp() {
     if (isAuthenticated && (currentScreen === 'shift-changes' || currentScreen === 'schedule')) void shiftChanges.refresh();
   }, [isAuthenticated, currentScreen, shiftChanges.refresh]);
 
+  useEffect(() => {
+    if (focus && currentScreen !== focus.screen) setFocus(null);
+  }, [currentScreen, focus]);
+
   const handleSignIn = async (email: string, password: string) => {
     setLoginError('');
     feedback.clearAll();
@@ -123,6 +130,7 @@ export default function StratosApp() {
     shiftChanges.reset();
     timeOff.reset();
     alerts.reset();
+    setFocus(null);
     profile.reset();
     feedback.clearAll();
     navigateTo('login');
@@ -135,12 +143,17 @@ export default function StratosApp() {
     openTarget(notification.action?.targetScreen ?? 'alerts', notification.action?.targetId);
   };
 
-  /** Go to an alert's screen; for a time-off decision, straight to that request. */
+  /** Go to an alert's screen, straight to the time-off request or shift it's about. */
   const openTarget = (screen: Screen, targetId?: string) => {
     if (screen === 'time-off-detail') {
       timeOff.select(targetId ?? null);
       // Make sure the request is loaded (e.g. a decision that just arrived).
       void timeOff.refresh();
+    }
+    if (screen === 'schedule' || screen === 'shift-changes') {
+      setFocus(targetId ? { screen, shiftId: targetId } : null);
+      // The alert may be about a change the screen hasn't loaded yet.
+      if (screen === 'schedule' && me) void shifts.refresh(me.tz);
     }
     navigateTo(screen);
   };
@@ -165,9 +178,9 @@ export default function StratosApp() {
       case 'clock-session':
         return <ClockSessionScreen {...shared} history={clockHistory} tz={me.tz} />;
       case 'schedule':
-        return <ScheduleScreen {...shared} clock={clock} nextShift={shifts.nextShift} upcomingShifts={shifts.upcomingShifts} shiftChanges={shiftChanges} />;
+        return <ScheduleScreen {...shared} focusShiftId={focusShiftId('schedule')} clock={clock} nextShift={shifts.nextShift} upcomingShifts={shifts.upcomingShifts} shiftChanges={shiftChanges} />;
       case 'shift-changes':
-        return <ShiftChangesScreen {...shared} shiftChanges={shiftChanges} />;
+        return <ShiftChangesScreen {...shared} focusShiftId={focusShiftId('shift-changes')} shiftChanges={shiftChanges} />;
       case 'time-off':
         return <TimeOffScreen {...shared} timeOff={timeOff} />;
       case 'time-off-detail':
@@ -191,6 +204,9 @@ export default function StratosApp() {
             {...shared}
             notifications={alerts.notifications}
             unreadCount={alerts.unreadCount}
+            filter={alerts.filter}
+            onFilterChange={alerts.setFilter}
+            onToggleRead={alerts.toggleRead}
             onAction={handleNotificationAction}
             onOpen={handleNotificationOpen}
             onMarkAllRead={alerts.markAllRead}

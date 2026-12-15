@@ -2,10 +2,13 @@ import { ReactNode } from 'react';
 import { ArrowLeftRight, CalendarPlus, Check, X } from 'lucide-react';
 import Layout from '../../components/Layout';
 import { Screen, ShiftChangeRequest, ShiftChangeStatus, ShiftSummary, User } from '../../types';
-import type { ShiftChangesController } from './useShiftChanges';
+import { FOCUS_RING, useScrollToFocus } from '../../lib/useScrollToFocus';
+import { findShiftChangeFocus, type ShiftChangesController } from './useShiftChanges';
 
 interface ShiftChangesScreenProps {
   banner?: ReactNode;
+  /** Set when an alert opened this screen: the shift whose request (or open shift) to point out. */
+  focusShiftId?: string | null;
   onNavigate: (screen: Screen) => void;
   shiftChanges: Pick<ShiftChangesController, 'openShifts' | 'requests' | 'busyId' | 'pickUp' | 'cancel' | 'respond'>;
   user: User;
@@ -33,13 +36,18 @@ interface RequestCardProps {
   key?: string;
   request: ShiftChangeRequest;
   busy: boolean;
+  highlight?: boolean;
   onCancel: () => void;
   onRespond: (accept: boolean) => void;
 }
 
-function RequestCard({ request, busy, onCancel, onRespond }: RequestCardProps) {
+function RequestCard({ request, busy, highlight = false, onCancel, onRespond }: RequestCardProps) {
   return (
-    <div className="bg-surface-container-lowest rounded-xl p-5 border border-outline-variant/10 space-y-2">
+    <div
+      data-focus={highlight ? 'true' : undefined}
+      aria-current={highlight ? 'true' : undefined}
+      className={`bg-surface-container-lowest rounded-xl p-5 border border-outline-variant/10 space-y-2 ${highlight ? FOCUS_RING : ''}`}
+    >
       <div className="flex items-start justify-between gap-3">
         <h4 className="font-headline font-bold text-on-surface">{request.title}</h4>
         <span className={`shrink-0 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-tighter ${request.canRespond ? 'bg-error/10 text-error' : STATUS_STYLE[request.status]}`}>{request.canRespond ? 'Your answer' : request.status}</span>
@@ -75,11 +83,14 @@ function RequestCard({ request, busy, onCancel, onRespond }: RequestCardProps) {
  * Shift Changes: swap requests waiting for my answer, open shifts I can ask to pick up,
  * and the pickups and swaps I've asked for, with their status.
  */
-export function ShiftChangesScreen({ banner, onNavigate, shiftChanges, user }: ShiftChangesScreenProps) {
+export function ShiftChangesScreen({ banner, focusShiftId, onNavigate, shiftChanges, user }: ShiftChangesScreenProps) {
   const { openShifts, requests, busyId, pickUp, cancel, respond } = shiftChanges;
   const toAnswer = requests.filter((r) => r.canRespond);
   const mine = requests.filter((r) => !r.canRespond);
   const pendingPickup = (id: string | null) => requests.find((r) => r.id === id);
+  const focus = findShiftChangeFocus(requests, openShifts, focusShiftId);
+  const isFocused = (kind: 'request' | 'open-shift', id: string) => focus?.kind === kind && focus.id === id;
+  useScrollToFocus(focus ? `${focus.kind}:${focus.id}` : null);
 
   return (
     <Layout currentScreen="schedule" onNavigate={onNavigate} user={user} title="Shift Changes" banner={banner}>
@@ -95,13 +106,19 @@ export function ShiftChangesScreen({ banner, onNavigate, shiftChanges, user }: S
         </p>
       </section>
 
+      {focusShiftId && !focus && (
+        <p role="status" className="mb-6 rounded-xl bg-surface-container-high px-4 py-3 text-sm text-on-surface-variant">
+          That request or open shift isn’t here anymore. It may have been filled, withdrawn or decided already.
+        </p>
+      )}
+
       {toAnswer.length > 0 && (
         <section className="mb-10 space-y-4">
           <h3 className="font-headline text-xl font-bold text-on-surface flex items-center gap-2">
             <ArrowLeftRight size={20} className="text-primary" /> Needs your answer
           </h3>
           {toAnswer.map((r) => (
-            <RequestCard key={r.id} request={r} busy={busyId === r.id} onCancel={() => void cancel(r)} onRespond={(accept) => void respond(r, accept)} />
+            <RequestCard key={r.id} request={r} busy={busyId === r.id} highlight={isFocused('request', r.id)} onCancel={() => void cancel(r)} onRespond={(accept) => void respond(r, accept)} />
           ))}
         </section>
       )}
@@ -114,7 +131,12 @@ export function ShiftChangesScreen({ banner, onNavigate, shiftChanges, user }: S
         {openShifts.map((shift) => {
           const request = pendingPickup(shift.myRequestId);
           return (
-            <div key={shift.id} className="bg-surface-container-low rounded-xl p-5 flex items-center justify-between gap-4">
+            <div
+              key={shift.id}
+              data-focus={isFocused('open-shift', shift.id) ? 'true' : undefined}
+              aria-current={isFocused('open-shift', shift.id) ? 'true' : undefined}
+              className={`bg-surface-container-low rounded-xl p-5 flex items-center justify-between gap-4 ${isFocused('open-shift', shift.id) ? FOCUS_RING : ''}`}
+            >
               <div className="flex items-center gap-4">
                 <div className="w-12 h-12 rounded-lg flex flex-col items-center justify-center bg-surface-container-highest text-primary">
                   <span className="text-[10px] font-bold uppercase">{shift.day}</span>
@@ -151,7 +173,7 @@ export function ShiftChangesScreen({ banner, onNavigate, shiftChanges, user }: S
         <h3 className="font-headline text-xl font-bold text-on-surface">Your requests</h3>
         {mine.length === 0 && <p className="text-sm text-on-surface-variant">No pickups or swaps yet. Requests you send appear here with their status.</p>}
         {mine.map((r) => (
-          <RequestCard key={r.id} request={r} busy={busyId === r.id} onCancel={() => void cancel(r)} onRespond={(accept) => void respond(r, accept)} />
+          <RequestCard key={r.id} request={r} busy={busyId === r.id} highlight={isFocused('request', r.id)} onCancel={() => void cancel(r)} onRespond={(accept) => void respond(r, accept)} />
         ))}
       </section>
     </Layout>

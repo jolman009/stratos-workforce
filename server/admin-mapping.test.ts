@@ -222,3 +222,32 @@ console.log('Admin mapping tests passed.');
   assert.equal(old.onBreak, false);
   console.log('Clock history mapping tests passed.');
 }
+
+// ---------- alerts: categories and deep links (Phase 2 step 4) ----------
+{
+  const { alertCategory, toNotification } = await import('../src/api/admin');
+  const at = '2026-12-12T17:45:00Z';
+  const alert = (kind: string, extra: Record<string, string | null> = {}) => toNotification({ id: kind, kind, title: kind, body: '', read: false, createdAt: at, ...extra });
+
+  assert.equal(alertCategory('ASSIGNED'), 'schedule');
+  assert.equal(alertCategory('SWAP_REQUEST'), 'shift-changes');
+  assert.equal(alertCategory('OPEN'), 'shift-changes');
+  assert.equal(alertCategory('TIME_OFF_DENIED'), 'time-off');
+
+  const assigned = alert('ASSIGNED', { shiftId: 'sh1' });
+  assert.equal(assigned.category, 'schedule');
+  assert.deepEqual(assigned.action, { label: 'View Shift', type: 'open', targetScreen: 'schedule', targetId: 'sh1' });
+  // The worker no longer has a removed or called-out shift: open the schedule, not a shift.
+  assert.equal(alert('UNASSIGNED', { shiftId: 'sh1' }).action?.targetId, undefined);
+  assert.equal(alert('CALLOUT', { shiftId: 'sh1' }).action?.targetId, undefined);
+  assert.equal(alert('CHANGED').action?.label, 'View Schedule', 'no shift id: the whole schedule');
+
+  const swap = alert('SWAP_REQUEST', { shiftId: 'sh2' });
+  assert.deepEqual(swap.action, { label: 'Answer Request', type: 'view', targetScreen: 'shift-changes', targetId: 'sh2' });
+  assert.equal(alert('OPEN', { shiftId: 'sh3' }).action?.label, 'View Open Shift');
+
+  const timeOff = alert('TIME_OFF_APPROVED', { timeOffId: 't1' });
+  assert.equal(timeOff.category, 'time-off');
+  assert.equal(timeOff.action?.targetId, 't1');
+  console.log('Alert deep link mapping tests passed.');
+}

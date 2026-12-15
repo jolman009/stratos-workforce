@@ -184,3 +184,40 @@ console.log('Feature logic tests passed.');
   assert.deepEqual(merged.map((s) => s.id), ['tue', 'sun', 'old']);
   console.log('Clock history tests passed.');
 }
+
+// ---------- alert filters and deep links (Phase 2 step 4) ----------
+{
+  const { categoryOf, emptyMessage, filterAlerts, unreadByFilter } = await import('../src/features/notifications/alertFilters');
+  const { findShiftChangeFocus } = await import('../src/features/shift-changes/useShiftChanges');
+  type N = import('../src/types').Notification;
+  const n = (id: string, category: N['category'], unread: boolean): N => ({ id, category, type: 'update', title: id, message: '', time: 'Just now', unread });
+  const list = [n('s1', 'schedule', true), n('s2', 'schedule', false), n('c1', 'shift-changes', true), n('t1', 'time-off', false)];
+
+  assert.deepEqual(filterAlerts(list, 'all').map((a) => a.id), ['s1', 's2', 'c1', 't1']);
+  assert.deepEqual(filterAlerts(list, 'unread').map((a) => a.id), ['s1', 'c1']);
+  assert.deepEqual(filterAlerts(list, 'schedule').map((a) => a.id), ['s1', 's2']);
+  assert.deepEqual(filterAlerts(list, 'time-off').map((a) => a.id), ['t1']);
+  assert.deepEqual(unreadByFilter(list), { all: 2, unread: 2, schedule: 1, 'shift-changes': 1, 'time-off': 0 });
+  assert.match(emptyMessage('unread'), /caught up/);
+
+  // Alerts without a category (old local ones) go by the screen they open.
+  const legacy: N = { id: 'x', type: 'update', title: '', message: '', time: '', unread: false, action: { label: 'View', type: 'view', targetScreen: 'time-off-detail' } };
+  assert.equal(categoryOf(legacy), 'time-off');
+  assert.equal(categoryOf({ ...legacy, action: undefined }), 'schedule');
+
+  // Which request an alert's shift points to on Shift Changes.
+  const shift = (id: string) => ({ id, name: 'Day', day: 'MON', date: 'Dec 21', time: '07:00 AM - 03:00 PM', startUtc: '2026-12-21T13:00:00Z' });
+  type R = import('../src/types').ShiftChangeRequest;
+  const req = (id: string, status: R['status'], gets: string | null, gives: string | null, canRespond = false): R => ({
+    id, type: gives ? 'Swap' : 'Pickup', status, direction: canRespond ? 'incoming' : 'outgoing', title: id,
+    gets: gets ? shift(gets) : null, gives: gives ? shift(gives) : null, canCancel: false, canRespond,
+  });
+  const requests = [req('old', 'Denied', 'sh1', null), req('live', 'Pending', 'sh1', null), req('swap', 'Waiting for coworker', 'sh9', 'sh2', true)];
+  const openShifts = [{ ...shift('sh5'), spotsOpen: 1, myRequestId: null }];
+  assert.deepEqual(findShiftChangeFocus(requests, openShifts, 'sh1'), { kind: 'request', id: 'live' }, 'a request still in progress beats a decided one');
+  assert.deepEqual(findShiftChangeFocus(requests, openShifts, 'sh2'), { kind: 'request', id: 'swap' }, 'matches the shift I would give, too');
+  assert.deepEqual(findShiftChangeFocus(requests, openShifts, 'sh5'), { kind: 'open-shift', id: 'sh5' });
+  assert.equal(findShiftChangeFocus(requests, openShifts, 'gone'), null);
+  assert.equal(findShiftChangeFocus(requests, openShifts, null), null);
+  console.log('Alert filter and deep link tests passed.');
+}
