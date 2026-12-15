@@ -7,7 +7,7 @@ import { ClockState } from '../../types';
 
 interface UseClockOptions {
   feedback: Pick<Feedback, 'showError' | 'clearError'>;
-  /** Called after a successful clock-out, e.g. to reload Recent Shifts. */
+  /** Called after a successful clock-out, e.g. to reload the clock history. */
   onClockedOut?: () => unknown;
 }
 

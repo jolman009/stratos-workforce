@@ -90,7 +90,7 @@ Week 1 to Week 2
 
 1. **Shift pickup, swap and call-out** (done, Dec 15). See the notes below.
 2. **Time-off request detail views for every status** (in review). See the notes below.
-3. Clock history with real session details (each clock-in, breaks, and the shift it belonged to).
+3. **Clock history with real session details** (in review). See the notes below.
 4. Notification filters, read states and deep links to the exact shift or request.
 5. Search, filter and sort for the schedule and history.
 
@@ -108,6 +108,14 @@ Week 1 to Week 2
 - Pending or approved time off lists the worker's shifts during it, because approving doesn't take them off those shifts. The same warning shows on the request card.
 - Cancelling asks to confirm first. "View Status" after sending a request, and a time-off decision alert, open that exact request.
 - The admin server now records when a request was cancelled (`cancelledAt`) and sends the shifts during each request.
+
+### Step 3 notes: clock history
+
+- The history icon (top bar), "View History" on Home and "Clock History" on Profile open the Clock History screen: every clock-in grouped by the business's pay week, with hours and clock-in count for each week. Weeks start on the business's own week day, so the totals match payroll.
+- Each row shows the shift (or "Unscheduled"), clock-in and clock-out times, break time, hours, and a badge when it's in progress or more than 5 minutes late or early.
+- Tapping a clock-in opens its detail screen: worked and break totals, the scheduled shift next to the real times (late, early, left early, stayed over), and a timeline of every clock-in, break and clock-out.
+- The last 30 days load first; "Show older clock-ins" goes back 30 days at a time, up to a year. The list reloads when the screen opens, after a clock-out and when the app comes back to the front.
+- The admin server now sends each session's id (its clock-in punch) and a list of its breaks.
 
 ### Timeline
 

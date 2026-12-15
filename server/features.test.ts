@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { INITIAL_CLOCK_STATE } from '../src/appState';
 import { clockTimings } from '../src/features/clock/useClock';
 import { computeBalances, validateTimeOffForm } from '../src/features/time-off/useTimeOff';
-import type { TimeOffRequest } from '../src/types';
+import type { ClockSession, TimeOffRequest } from '../src/types';
 
 // Checks for the logic that moved out of StratosApp.tsx into the feature hooks (Phase 1 split).
 
@@ -104,4 +104,83 @@ console.log('Feature logic tests passed.');
   // Times are shown in the business's time zone: 17:00 UTC is 11:00 AM in Chicago.
   assert.equal(requestHistory(make('Pending'), tz)[0].when, 'Dec 12, 2026 at 11:00 AM');
   console.log('Time-off detail tests passed.');
+}
+
+// ---------- clock history (Phase 2 step 3) ----------
+{
+  const { arrivalLabel, departureLabel, formatDuration, formatHours, groupByWeek, mergeSessions, sessionTimeline } = await import('../src/features/clock-history/useClockHistory');
+  const tz = 'America/Chicago';
+  const session = (id: string, clockInAt: string, extra: Partial<ClockSession> = {}): ClockSession => ({
+    id,
+    clockInAt,
+    clockOutAt: null,
+    open: false,
+    onBreak: false,
+    workedMinutes: 0,
+    breakMinutes: 0,
+    breaks: [],
+    shift: null,
+    lateMinutes: null,
+    leftEarlyMinutes: null,
+    punches: [],
+    ...extra,
+  });
+
+  assert.equal(formatDuration(65), '1h 05m');
+  assert.equal(formatDuration(45), '45m');
+  assert.equal(formatHours(450), '7.5 hrs');
+
+  // Within 5 minutes is on time; otherwise late or early. No shift: nothing to compare.
+  assert.deepEqual(arrivalLabel({ lateMinutes: 3 }), { text: 'On time', tone: 'ok' });
+  assert.deepEqual(arrivalLabel({ lateMinutes: 12 }), { text: '12 min late', tone: 'late' });
+  assert.deepEqual(arrivalLabel({ lateMinutes: -8 }), { text: '8 min early', tone: 'early' });
+  assert.equal(arrivalLabel({ lateMinutes: null }), null);
+  assert.deepEqual(departureLabel({ leftEarlyMinutes: 10 }), { text: 'Left 10 min early', tone: 'late' });
+  assert.deepEqual(departureLabel({ leftEarlyMinutes: -15 }), { text: 'Stayed 15 min over', tone: 'early' });
+
+  // Weeks follow the business: Sunday weeks put Sat Dec 12 and Sun Dec 13 in different weeks (Chicago time).
+  const now = Date.parse('2026-12-15T18:00:00Z'); // Tue Dec 15
+  const list = [
+    session('sat', '2026-12-13T02:00:00Z', { workedMinutes: 480 }), // Sat Dec 12, 8 PM Chicago
+    session('sun', '2026-12-13T15:00:00Z', { workedMinutes: 300 }), // Sun Dec 13
+    session('tue', '2026-12-15T14:00:00Z', { workedMinutes: 240 }),
+    session('old', '2026-11-20T15:00:00Z', { workedMinutes: 60 }),
+  ];
+  const sunday = groupByWeek(list, tz, 7, now);
+  assert.deepEqual(sunday.map((w) => [w.label, w.workedMinutes, w.sessions.map((s) => s.id)]), [
+    ['This week', 540, ['tue', 'sun']],
+    ['Last week', 480, ['sat']],
+    ['Week of Nov 15', 60, ['old']],
+  ]);
+  // Monday weeks put Saturday and Sunday together, in last week.
+  const monday = groupByWeek(list, tz, 1, now);
+  assert.deepEqual(monday.map((w) => [w.label, w.sessions.map((s) => s.id)]), [
+    ['This week', ['tue']],
+    ['Last week', ['sun', 'sat']],
+    ['Week of Nov 16', ['old']],
+  ]);
+
+  // Timeline: in (late), two breaks, out (early).
+  const done = session('d', '2026-12-14T14:12:00Z', {
+    clockOutAt: '2026-12-14T21:50:00Z',
+    breaks: [
+      { startAt: '2026-12-14T17:00:00Z', endAt: '2026-12-14T17:30:00Z', minutes: 30 },
+      { startAt: '2026-12-14T19:00:00Z', endAt: '2026-12-14T19:10:00Z', minutes: 10 },
+    ],
+    shift: { name: 'Morning', startUtc: '2026-12-14T14:00:00Z', endUtc: '2026-12-14T22:00:00Z' },
+    lateMinutes: 12,
+    leftEarlyMinutes: 10,
+  });
+  assert.deepEqual(
+    sessionTimeline(done, tz).map((s) => `${s.title} | ${s.time} | ${s.detail ?? ''}`),
+    ['Clocked in | 8:12 AM | 12 min late', 'Break 1 | 11:00 AM – 11:30 AM | 30m', 'Break 2 | 1:00 PM – 1:10 PM | 10m', 'Clocked out | 3:50 PM | Left 10 min early'],
+  );
+  // Still on a break: the break is open and so is the session.
+  const live = session('l', '2026-12-15T14:00:00Z', { open: true, onBreak: true, breaks: [{ startAt: '2026-12-15T17:00:00Z', endAt: null, minutes: 7 }] });
+  assert.deepEqual(sessionTimeline(live, tz).map((s) => s.title), ['Clocked in', 'Break (still on it)', 'On a break now']);
+
+  // Loading an older page keeps one copy of each session, newest first.
+  const merged = mergeSessions([list[2], list[1]], [list[1], list[3]]);
+  assert.deepEqual(merged.map((s) => s.id), ['tue', 'sun', 'old']);
+  console.log('Clock history tests passed.');
 }

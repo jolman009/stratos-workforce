@@ -11,7 +11,9 @@ import { AlertsScreen } from './features/notifications/AlertsScreen';
 import { useAlerts } from './features/notifications/useAlerts';
 import { ProfileScreen } from './features/profile/ProfileScreen';
 import { useProfile } from './features/profile/useProfile';
-import { HistoryScreen } from './features/schedule/HistoryScreen';
+import { ClockHistoryScreen } from './features/clock-history/ClockHistoryScreen';
+import { ClockSessionScreen } from './features/clock-history/ClockSessionScreen';
+import { useClockHistory } from './features/clock-history/useClockHistory';
 import { ScheduleScreen } from './features/schedule/ScheduleScreen';
 import { useShifts } from './features/schedule/useShifts';
 import { ShiftChangesScreen } from './features/shift-changes/ShiftChangesScreen';
@@ -40,7 +42,8 @@ export default function StratosApp() {
   const banner = feedback.banner;
 
   const shifts = useShifts({ feedback });
-  const clock = useClock({ feedback, onClockedOut: () => me && shifts.refresh(me.tz) });
+  const clockHistory = useClockHistory({ feedback });
+  const clock = useClock({ feedback, onClockedOut: () => void clockHistory.refresh() });
   const timeOff = useTimeOff({ feedback, tz: me?.tz, onSubmitted: () => navigateTo('request-submitted') });
   const alerts = useAlerts({ feedback });
   const profile = useProfile({ feedback });
@@ -51,7 +54,7 @@ export default function StratosApp() {
     const account = await fetchMe();
     setMe(account);
     profile.setAccount(account);
-    await Promise.all([clock.refresh(), shifts.refresh(account.tz), timeOff.refresh(account.tz), alerts.refresh(), profile.refresh(account), shiftChanges.refresh(account.tz)]);
+    await Promise.all([clock.refresh(), shifts.refresh(account.tz), clockHistory.refresh(), timeOff.refresh(account.tz), alerts.refresh(), profile.refresh(account), shiftChanges.refresh(account.tz)]);
     // The refresh functions are stable (useCallback), so this only needs to be made once.
   }, []);
 
@@ -74,13 +77,18 @@ export default function StratosApp() {
   useLiveSync(isAuthenticated, {
     refreshAlerts: alerts.refresh,
     refreshClock: clock.refresh,
-    refreshOnReturn: () => me && Promise.all([shifts.refresh(me.tz), shiftChanges.refresh(me.tz)]),
+    refreshOnReturn: () => me && Promise.all([shifts.refresh(me.tz), shiftChanges.refresh(me.tz), clockHistory.refresh()]),
   });
 
   // Opening the Alerts screen always fetches the latest, without waiting for the next poll.
   useEffect(() => {
     if (isAuthenticated && currentScreen === 'alerts') void alerts.refresh();
   }, [isAuthenticated, currentScreen, alerts.refresh]);
+
+  // Opening the clock history fetches the latest too (e.g. a clock-out a minute ago).
+  useEffect(() => {
+    if (isAuthenticated && currentScreen === 'history') void clockHistory.refresh();
+  }, [isAuthenticated, currentScreen, clockHistory.refresh]);
 
   // Same for open shifts and swap requests on the screens that show them.
   useEffect(() => {
@@ -111,6 +119,7 @@ export default function StratosApp() {
     setMe(null);
     clock.reset();
     shifts.reset();
+    clockHistory.reset();
     shiftChanges.reset();
     timeOff.reset();
     alerts.reset();
@@ -152,7 +161,9 @@ export default function StratosApp() {
       case 'dashboard':
         return <DashboardScreen {...shared} clock={clock} nextShift={shifts.nextShift} tz={me.tz} />;
       case 'history':
-        return <HistoryScreen {...shared} shifts={shifts.shifts} />;
+        return <ClockHistoryScreen {...shared} history={clockHistory} tz={me.tz} weekStartsOn={me.weekStartsOn} />;
+      case 'clock-session':
+        return <ClockSessionScreen {...shared} history={clockHistory} tz={me.tz} />;
       case 'schedule':
         return <ScheduleScreen {...shared} clock={clock} nextShift={shifts.nextShift} upcomingShifts={shifts.upcomingShifts} shiftChanges={shiftChanges} />;
       case 'shift-changes':

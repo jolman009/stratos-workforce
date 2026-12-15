@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { DateTime } from 'luxon';
-import type { ClockState, LeaveType, Notification, OpenShift, Shift, ShiftChangeRequest, ShiftChangeStatus, ShiftSummary, SwapOption, TimeOffRequest, User } from '../types';
+import type { ClockSession, ClockState, LeaveType, Notification, OpenShift, Shift, ShiftChangeRequest, ShiftChangeStatus, ShiftSummary, SwapOption, TimeOffRequest, User } from '../types';
 
 /**
  * Talks to the admin dashboard (schedule-me-now). That app owns the real data: accounts,
@@ -91,6 +91,8 @@ export interface Me {
   organizationName: string;
   /** The business's time zone: every time on screen is shown in it. */
   tz: string;
+  /** First day of the business's week (1 = Monday … 7 = Sunday), so weekly hours match payroll. */
+  weekStartsOn?: number;
 }
 
 /** The signed-in worker, or an error that explains why this account can't use the app. */
@@ -164,13 +166,42 @@ interface MyAssignment {
   shift: { id: string; name: string; localDate: string; startUtc: string; endUtc: string };
 }
 
-interface PunchSession {
-  shift: { name: string } | null;
+/** One clock-in → clock-out from the admin server, with its breaks and the shift it belonged to. */
+export interface ServerClockSession {
+  /** The clock-in punch's id. Older servers don't send it. */
+  id?: string;
+  shift: { name: string; localDate?: string; startUtc: string; endUtc: string } | null;
   clockInAt: string;
   clockOutAt: string | null;
   open: boolean;
+  onBreak?: boolean;
   workedMinutes: number;
   breakMinutes: number;
+  breaks?: { startAt: string; endAt: string | null; minutes: number }[];
+  lateMinutes: number | null;
+  leftEarlyMinutes: number | null;
+  punches?: { id: string; type: string; atUtc: string }[];
+}
+
+const PUNCH_TYPES = ['CLOCK_IN', 'BREAK_START', 'BREAK_END', 'CLOCK_OUT'] as const;
+
+export function toClockSession(s: ServerClockSession): ClockSession {
+  return {
+    id: s.id ?? s.clockInAt,
+    clockInAt: s.clockInAt,
+    clockOutAt: s.clockOutAt,
+    open: s.open,
+    onBreak: !!s.onBreak,
+    workedMinutes: s.workedMinutes,
+    breakMinutes: s.breakMinutes,
+    breaks: (s.breaks ?? []).map((b) => ({ startAt: b.startAt, endAt: b.endAt, minutes: b.minutes })),
+    shift: s.shift ? { name: s.shift.name, startUtc: s.shift.startUtc, endUtc: s.shift.endUtc } : null,
+    lateMinutes: s.lateMinutes ?? null,
+    leftEarlyMinutes: s.leftEarlyMinutes ?? null,
+    punches: (s.punches ?? [])
+      .filter((p) => (PUNCH_TYPES as readonly string[]).includes(p.type))
+      .map((p) => ({ id: p.id, type: p.type as ClockSession['punches'][number]['type'], atUtc: p.atUtc })),
+  };
 }
 
 const DAY = 86_400_000;
@@ -234,25 +265,11 @@ export function nextShiftMessage(shift: Shift | undefined, now: number, tz?: str
   return `Your next shift at ${shift.location} starts ${when} at ${time}.`;
 }
 
-/** My clock-ins over the last 30 days, newest first. */
-export async function fetchPunchHistory(tz: string): Promise<Shift[]> {
-  const now = Date.now();
-  const q = new URLSearchParams({ from: new Date(now - 30 * DAY).toISOString(), to: new Date(now + DAY).toISOString() });
-  const { sessions } = await call<{ sessions: PunchSession[] }>(`/me/clock/history?${q}`);
-  return sessions.map((s) => {
-    const start = dayParts(s.clockInAt, tz);
-    return {
-      id: s.clockInAt,
-      date: start.date,
-      day: start.day,
-      location: s.shift?.name ?? 'Unscheduled',
-      status: s.open ? 'In Progress' : 'Completed',
-      startTime: start.time,
-      endTime: s.clockOutAt ? dayParts(s.clockOutAt, tz).time : '—',
-      break: hhmm(s.breakMinutes),
-      total: hrs(s.workedMinutes),
-    } satisfies Shift;
-  });
+/** My clock-ins that started in [from, to), newest first (the server allows up to two months at a time). */
+export async function fetchClockHistory(from: Date, to: Date): Promise<ClockSession[]> {
+  const q = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
+  const { sessions } = await call<{ sessions: ServerClockSession[] }>(`/me/clock/history?${q}`);
+  return sessions.map(toClockSession);
 }
 
 // ---------- time off ----------

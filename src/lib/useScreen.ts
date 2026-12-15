@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Screen } from '../types';
 
-const SCREENS: Screen[] = ['login', 'dashboard', 'history', 'schedule', 'shift-changes', 'time-off', 'time-off-detail', 'new-request', 'alerts', 'profile', 'request-submitted'];
+const SCREENS: Screen[] = ['login', 'dashboard', 'history', 'clock-session', 'schedule', 'shift-changes', 'time-off', 'time-off-detail', 'new-request', 'alerts', 'profile', 'request-submitted'];
 
 function isScreen(value: string): value is Screen {
   return (SCREENS as string[]).includes(value);

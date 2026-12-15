@@ -189,3 +189,36 @@ console.log('Admin mapping tests passed.');
   const decision = toNotification({ id: 'a9', kind: 'TIME_OFF_DENIED', timeOffId: 't1', title: '', body: '', read: false, createdAt: '2026-12-12T17:45:00Z' }, NOW);
   assert.deepEqual(decision.action, { label: 'View Request', type: 'view', targetScreen: 'time-off-detail', targetId: 't1' });
 }
+
+// ---------- clock history ----------
+{
+  const { toClockSession } = await import('../src/api/admin');
+  const full = toClockSession({
+    id: 'p1',
+    shift: { name: 'Morning', localDate: '2026-12-14', startUtc: '2026-12-14T14:00:00Z', endUtc: '2026-12-14T22:00:00Z' },
+    clockInAt: '2026-12-14T14:12:00Z',
+    clockOutAt: '2026-12-14T21:50:00Z',
+    open: false,
+    onBreak: false,
+    workedMinutes: 428,
+    breakMinutes: 30,
+    breaks: [{ startAt: '2026-12-14T17:00:00Z', endAt: '2026-12-14T17:30:00Z', minutes: 30 }],
+    lateMinutes: 12,
+    leftEarlyMinutes: 10,
+    punches: [
+      { id: 'p1', type: 'CLOCK_IN', atUtc: '2026-12-14T14:12:00Z' },
+      { id: 'p2', type: 'SOMETHING_NEW', atUtc: '2026-12-14T15:00:00Z' },
+    ],
+  });
+  assert.equal(full.id, 'p1');
+  assert.equal(full.breaks.length, 1);
+  assert.deepEqual(full.shift, { name: 'Morning', startUtc: '2026-12-14T14:00:00Z', endUtc: '2026-12-14T22:00:00Z' });
+  assert.deepEqual(full.punches.map((p) => p.type), ['CLOCK_IN'], 'unknown punch types are skipped');
+
+  // An older admin server sends no id, breaks or punches: the app still works.
+  const old = toClockSession({ shift: null, clockInAt: '2026-12-14T14:00:00Z', clockOutAt: null, open: true, workedMinutes: 5, breakMinutes: 0, lateMinutes: null, leftEarlyMinutes: null });
+  assert.equal(old.id, '2026-12-14T14:00:00Z');
+  assert.deepEqual(old.breaks, []);
+  assert.equal(old.onBreak, false);
+  console.log('Clock history mapping tests passed.');
+}

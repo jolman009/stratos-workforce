@@ -137,8 +137,8 @@ export function ProfileScreen({
                 <Settings className="text-primary" size={20} />
               </div>
               <div>
-                <p className="font-bold text-on-surface">Activity History</p>
-                <p className="text-xs text-on-surface-variant">Review your recent shifts and records</p>
+                <p className="font-bold text-on-surface">Clock History</p>
+                <p className="text-xs text-on-surface-variant">Every clock-in, with breaks and weekly hours</p>
               </div>
             </div>
             <ChevronRight className="text-on-surface-variant" size={20} />

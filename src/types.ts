@@ -1,4 +1,4 @@
-export type Screen = 'login' | 'dashboard' | 'history' | 'schedule' | 'shift-changes' | 'time-off' | 'time-off-detail' | 'new-request' | 'alerts' | 'profile' | 'request-submitted';
+export type Screen = 'login' | 'dashboard' | 'history' | 'clock-session' | 'schedule' | 'shift-changes' | 'time-off' | 'time-off-detail' | 'new-request' | 'alerts' | 'profile' | 'request-submitted';
 export type LeaveType = 'Vacation' | 'Sick' | 'Personal' | 'Bereavement' | 'Other';
 
 export interface LoginFormState {
@@ -153,4 +153,27 @@ export interface ShiftChangeRequest {
   decidedBy?: string;
   canCancel: boolean;
   canRespond: boolean;
+}
+
+/** One clock-in → clock-out (a "session"), as recorded by the admin server. Times are ISO, UTC. */
+export interface ClockSession {
+  /** The clock-in punch's id. */
+  id: string;
+  clockInAt: string;
+  /** Null while still clocked in. */
+  clockOutAt: string | null;
+  open: boolean;
+  onBreak: boolean;
+  workedMinutes: number;
+  breakMinutes: number;
+  /** Each break in order; `endAt` is null while the break is running. */
+  breaks: { startAt: string; endAt: string | null; minutes: number }[];
+  /** The scheduled shift this clock-in counted toward, or null when it was off-schedule. */
+  shift: { name: string; startUtc: string; endUtc: string } | null;
+  /** Positive: clocked in after the shift started. Null without a shift. */
+  lateMinutes: number | null;
+  /** Positive: clocked out before the shift ended. Null without a shift or while clocked in. */
+  leftEarlyMinutes: number | null;
+  /** Every tap, oldest first. */
+  punches: { id: string; type: 'CLOCK_IN' | 'BREAK_START' | 'BREAK_END' | 'CLOCK_OUT'; atUtc: string }[];
 }
