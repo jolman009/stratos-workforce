@@ -351,7 +351,7 @@ The scope above was written when this app ran on a local SQLite demo. Most of it
    - One JSON log line per request: time, request id, method, path (no query string, so nothing private leaks), status, how long it took, and the business and user ids (never emails or names). Vercel's runtime logs can then be searched by any of these.
    - Each response carries an `X-Request-Id` header. A server error shows "Something went wrong (ref abc123)", so a reported problem can be found in the logs; the worker app shows the same ref.
    - Errors log their stack once, with the request id; expected errors (bad input, not allowed) log one short line.
-3. **Rate limits, input limits and security headers.**
+3. **Rate limits, input limits and security headers** (done, Dec 16). See the notes below.
    - Limits per person (or per address when signed out) on the calls worth protecting: business sign-up and invites, clock taps, time-off and shift requests, and exports. Going over returns 429 with "Too many tries, wait a minute", and both apps show that message. The limits are counted in each server copy's memory; Vercel can run several copies, so they stop bursts and runaway scripts rather than being exact.
    - Every text field gets a maximum length (names, notes, reasons, search), and the remaining unlimited ones are capped.
    - Standard security headers on every response (no framing by other sites, no content-type guessing, a strict referrer policy, HTTPS only).
@@ -377,6 +377,15 @@ The scope above was written when this app ran on a local SQLite demo. Most of it
 - Server errors log one `unhandled error` line with the stack and show "Something went wrong (ref …). Please try again." This app already shows the server's message, so workers see the same ref with no change here.
 - Malformed or oversized request bodies now get 400 or 413 instead of a server error. Production alert logs no longer include recipients or message text.
 - Confirmed on the live site: the JSON lines appear in Vercel's Runtime Logs. Admin commit 2ab0fcd; 7 new tests.
+
+### Phase 4 step 3 notes: rate limits, input limits and security headers
+
+- Admin server `server/src/rateLimit.ts`: per-person limits, counted right after the sign-in token is verified (so nobody can use up someone else's allowance). Creating a business 5/hour; invitation and reset emails 30/hour; clock taps 12/minute; time-off, shift requests and call-outs 20 per 10 minutes; exports 30 per 10 minutes; clear all data 5/hour. Over the limit: 429 with "Too many tries. Please wait N minutes and try again." and `Retry-After`. This app already shows the server's message.
+- No per-address limit for signed-out calls: it can't be confirmed that Vercel passes the caller's address into the container, and the only signed-out calls (health, public config) are cheap.
+- Every text field has a maximum length; validation errors now name the field ("Notes is too long (at most 1000 characters).") in both apps.
+- Security headers on every response (no framing, nosniff, strict referrer, no camera/microphone/location, HSTS); `X-Powered-By` removed. Confirmed on the live site.
+- The `DIRECT_URL` start-up warning no longer appears in production (migrations run from GitHub).
+- Admin commit 754f6a4; 9 new tests.
 
 ### Phase 4 success checks
 
