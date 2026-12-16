@@ -343,7 +343,7 @@ The scope above was written when this app ran on a local SQLite demo. Most of it
 
 ### Delivery plan (one step at a time, admin site; this app only where noted)
 
-1. **Settings check and environment docs.**
+1. **Settings check and environment docs** (done, Dec 16). See the notes below.
    - At start-up the server checks every setting it needs (database, Supabase address and keys, allowed sites, app address). If one is missing or malformed it stops with a message naming it, instead of failing later on a real request.
    - A `docs/environment.md` in the admin repo lists every setting, what it does, where it is set (local `.env`, GitHub secrets, Vercel) and whether it is secret. No values are written down.
    - `/api/health` stays quick; `/api/health?db=1` also checks the database answers, for uptime checks.
@@ -360,6 +360,15 @@ The scope above was written when this app ran on a local SQLite demo. Most of it
    - "Clear all data" first offers the download.
    - CI checks that the migration files produce exactly the Prisma schema, so a schema change without a migration fails the build instead of the deploy.
    - This app: remove the old local Express + SQLite server and `data/app-state.sqlite`, which the app no longer uses, keeping any tests that still cover the app itself.
+
+### Phase 4 step 1 notes: settings check and environment docs
+
+- Admin server `server/src/settings.ts` checks every setting before the server listens and stops with a list naming each problem. Values are never printed.
+- Always required: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`. Required in production: `APP_URL` (https, not localhost) and `CORS_ORIGIN` (plain site addresses, never `*`). A missing `DIRECT_URL` only warns, since only migrations use it.
+- A secret Supabase key in the browser-key slot (or the reverse) is refused, so the secret key can't be sent to browsers by mistake.
+- `docs/environment.md` in the admin repo lists every setting, whether it is secret, and where it lives (local `.env`, Vercel, GitHub secrets), plus how to rotate keys.
+- `/api/health?db=1` also checks the database answers within 5 seconds (503 if not). The live site answered `{"ok":true,"db":"ok"}` after the deploy.
+- Admin commit adf95e0; 9 new tests.
 
 ### Phase 4 success checks
 
