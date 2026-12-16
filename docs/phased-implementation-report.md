@@ -347,7 +347,7 @@ The scope above was written when this app ran on a local SQLite demo. Most of it
    - At start-up the server checks every setting it needs (database, Supabase address and keys, allowed sites, app address). If one is missing or malformed it stops with a message naming it, instead of failing later on a real request.
    - A `docs/environment.md` in the admin repo lists every setting, what it does, where it is set (local `.env`, GitHub secrets, Vercel) and whether it is secret. No values are written down.
    - `/api/health` stays quick; `/api/health?db=1` also checks the database answers, for uptime checks.
-2. **Logs and request ids.**
+2. **Logs and request ids** (done, Dec 16). See the notes below.
    - One JSON log line per request: time, request id, method, path (no query string, so nothing private leaks), status, how long it took, and the business and user ids (never emails or names). Vercel's runtime logs can then be searched by any of these.
    - Each response carries an `X-Request-Id` header. A server error shows "Something went wrong (ref abc123)", so a reported problem can be found in the logs; the worker app shows the same ref.
    - Errors log their stack once, with the request id; expected errors (bad input, not allowed) log one short line.
@@ -369,6 +369,14 @@ The scope above was written when this app ran on a local SQLite demo. Most of it
 - `docs/environment.md` in the admin repo lists every setting, whether it is secret, and where it lives (local `.env`, Vercel, GitHub secrets), plus how to rotate keys.
 - `/api/health?db=1` also checks the database answers within 5 seconds (503 if not). The live site answered `{"ok":true,"db":"ok"}` after the deploy.
 - Admin commit adf95e0; 9 new tests.
+
+### Phase 4 step 2 notes: logs and request ids
+
+- Admin server `server/src/logging.ts`: one JSON line per API call (`requestId`, method, path without the query string, status, ms, `orgId`, `userId`, Vercel's own id). Never emails, names, phone numbers, notes or tokens. Quick health checks are only logged at `debug`. `LOG_LEVEL` sets how much is written.
+- Every response has an `X-Request-Id` header, which this app is allowed to read (CORS exposes it).
+- Server errors log one `unhandled error` line with the stack and show "Something went wrong (ref …). Please try again." This app already shows the server's message, so workers see the same ref with no change here.
+- Malformed or oversized request bodies now get 400 or 413 instead of a server error. Production alert logs no longer include recipients or message text.
+- Confirmed on the live site: the JSON lines appear in Vercel's Runtime Logs. Admin commit 2ab0fcd; 7 new tests.
 
 ### Phase 4 success checks
 
