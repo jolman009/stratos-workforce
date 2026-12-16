@@ -233,7 +233,7 @@ Week 6 to Week 8
 3. **Activity log filters and per-item history** (done, Dec 16). See the notes below.
    - Filter the Activity page by person, type of change and dates, with "Load more" instead of a fixed 200.
    - A "History" section on each time-off request, shift request and clock-in, showing every decision and change made to it.
-4. **Schedule by person** (in review). See the notes below.
+4. **Schedule by person** (done, Dec 16). See the notes below.
    - A third view on the Schedule page (Week, Month, People): one row per worker, one column per day.
    - Each row shows the worker's shifts, approved time off and weekly hours. Overtime and double-bookings are flagged, and open shifts get a row of their own.
 
