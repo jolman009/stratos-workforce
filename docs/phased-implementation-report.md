@@ -324,6 +324,51 @@ Week 9 to Week 11
 - Data changes are traceable and recoverable
 - The app can be deployed without relying on demo assumptions
 
+### Decisions (Dec 16)
+
+- **Scope: all four gaps below.** Logs and request ids; rate limits and input limits; a settings check with docs; data export and cleanup.
+- **The Supabase project is on the Free plan**, which keeps no backups you can restore. Until the plan changes, the owner's data export (step 4) is the backup, so it must hold everything needed to see or rebuild the business's records.
+- **Out of scope for now:** paid error-alert services, a Manager role, and moving off Supabase or Vercel.
+
+### What already exists (no work needed)
+
+The scope above was written when this app ran on a local SQLite demo. Most of it was covered when both apps moved onto the admin site's stack:
+
+- **Database:** Postgres on Supabase with Prisma. Every schema change is a migration file, applied once per deploy by GitHub Actions (`prisma migrate deploy`), never at start-up.
+- **Seed controls:** the demo seed deletes everything, so it refuses to run against any non-local database unless `SEED_CONFIRM=yes` is set.
+- **Sign-in:** Supabase Auth (email accounts, verified email, password resets). The server checks the token on every call and looks the person up in the database each time, so removing someone or changing their role takes effect at once. Tokens are only read from the `Authorization` header, never from the URL.
+- **Business separation:** every query is filtered by the signed-in person's business.
+- **Traceability:** every admin change is in the audit log with before and after, and Phase 3 added filters and per-item history.
+- **Input checks:** every API body is checked with zod; requests over 1 MB are refused.
+
+### Delivery plan (one step at a time, admin site; this app only where noted)
+
+1. **Settings check and environment docs.**
+   - At start-up the server checks every setting it needs (database, Supabase address and keys, allowed sites, app address). If one is missing or malformed it stops with a message naming it, instead of failing later on a real request.
+   - A `docs/environment.md` in the admin repo lists every setting, what it does, where it is set (local `.env`, GitHub secrets, Vercel) and whether it is secret. No values are written down.
+   - `/api/health` stays quick; `/api/health?db=1` also checks the database answers, for uptime checks.
+2. **Logs and request ids.**
+   - One JSON log line per request: time, request id, method, path (no query string, so nothing private leaks), status, how long it took, and the business and user ids (never emails or names). Vercel's runtime logs can then be searched by any of these.
+   - Each response carries an `X-Request-Id` header. A server error shows "Something went wrong (ref abc123)", so a reported problem can be found in the logs; the worker app shows the same ref.
+   - Errors log their stack once, with the request id; expected errors (bad input, not allowed) log one short line.
+3. **Rate limits, input limits and security headers.**
+   - Limits per person (or per address when signed out) on the calls worth protecting: business sign-up and invites, clock taps, time-off and shift requests, and exports. Going over returns 429 with "Too many tries, wait a minute", and both apps show that message. The limits are counted in each server copy's memory; Vercel can run several copies, so they stop bursts and runaway scripts rather than being exact.
+   - Every text field gets a maximum length (names, notes, reasons, search), and the remaining unlimited ones are capped.
+   - Standard security headers on every response (no framing by other sites, no content-type guessing, a strict referrer policy, HTTPS only).
+4. **Data export and cleanup.**
+   - Owners get "Download all data" in Settings: one file with the business's workers, shifts and assignments, time off, shift requests, clock punches, settings and the activity log, as JSON plus CSV sheets for the main lists. Each download is written to the activity log.
+   - "Clear all data" first offers the download.
+   - CI checks that the migration files produce exactly the Prisma schema, so a schema change without a migration fails the build instead of the deploy.
+   - This app: remove the old local Express + SQLite server and `data/app-state.sqlite`, which the app no longer uses, keeping any tests that still cover the app itself.
+
+### Phase 4 success checks
+
+- A missing setting stops the server with a message that names it.
+- Any server error shown to someone has a ref that finds its log line in Vercel.
+- Repeated sign-ups, clock taps or exports are slowed down with a clear message.
+- An owner can download everything their business has, and the file is enough to see every record.
+- Neither app depends on demo data or the old SQLite store.
+
 ## Phase 5: Intelligence and Advanced Operations
 
 ### Timeline
