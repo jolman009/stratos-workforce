@@ -233,7 +233,7 @@ Week 6 to Week 8
 3. **Activity log filters and per-item history** (done, Dec 16). See the notes below.
    - Filter the Activity page by person, type of change and dates, with "Load more" instead of a fixed 200.
    - A "History" section on each time-off request, shift request and clock-in, showing every decision and change made to it.
-4. **Schedule by person.**
+4. **Schedule by person** (in review). See the notes below.
    - A third view on the Schedule page (Week, Month, People): one row per worker, one column per day.
    - Each row shows the worker's shifts, approved time off and weekly hours. Overtime and double-bookings are flagged, and open shifts get a row of their own.
 
@@ -273,6 +273,17 @@ Week 6 to Week 8
   - Changes show in plain words ("Approved", "Clock-in fixed by an admin") and with the person's name instead of their email.
 - **History buttons** on the Time off, Shift requests and Time punches pages list every change to that item, oldest first, with who and when. For example: asked for time off, then approved by an admin. A clock-in's history includes the worker's own punches and every admin fix. A punch an admin replaced while fixing a clock-in drops out of that list, but the fix entry keeps the before and after times.
 - **Server:** `GET /api/admin/activity` (with `/options` and `/history`), admins only, own business only. The old `GET /api/admin/audit` still works.
+- **This app:** no changes.
+
+### Phase 3 step 4 notes: schedule by person
+
+- **Admin site, Schedule page:** a **People** button next to Week and Month shows one row per worker and one column per day of the business week.
+  - Each cell lists that worker's shifts that day (click one to open it), and approved time off is shaded and labelled.
+  - The Hours column shows paid hours for the week (unpaid breaks taken off, an overnight shift split at the week's edge), and the worker's own weekly maximum when one is set.
+  - Flags: Overtime (over the business's overtime hours in Settings), Over max (over the worker's own maximum), Double-booked (two shifts that overlap), Works during time off, and No shifts. Called-out shifts are crossed out and don't count.
+  - Shifts with open spots get a row of their own at the top, with how many spots are open.
+  - Prev, Next, This week, the exports and the coverage alerts work the same as in the Week view, and the view is kept in the page address.
+- **Shared code:** the rows are built by `peopleWeek()` in the core package, using the same hours rules as the server's overtime check, with tests.
 - **This app:** no changes.
 
 ### Phase 3 success checks
