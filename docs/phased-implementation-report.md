@@ -230,7 +230,7 @@ Week 6 to Week 8
    - One admin page listing everything waiting: pending time off, pickups and swaps waiting for an admin, missed clock-outs, and open shifts in the next 7 days.
    - A count badge in the top menu that refreshes on its own.
    - Approve or deny from the list, or jump to the item.
-3. **Activity log filters and per-item history.**
+3. **Activity log filters and per-item history** (in review). See the notes below.
    - Filter the Activity page by person, type of change and dates, with "Load more" instead of a fixed 200.
    - A "History" section on each time-off request, shift request and clock-in, showing every decision and change made to it.
 4. **Schedule by person.**
@@ -262,6 +262,17 @@ Week 6 to Week 8
   - Shifts in the next 7 days with open spots, how many pickup requests each has, and a link to that week of the schedule.
 - **Menu badge:** counts the requests and forgotten clock-outs, refreshes every minute, and updates right after any decision or punch fix. Open shifts aren't in the badge (some businesses leave shifts open on purpose, and a badge that never clears gets ignored); they have their own count on the page.
 - **Server:** `GET /api/attention`, admins only, own business only. The "forgot to clock out" rule now lives in the shared core package, so this page and the Time punches page always agree.
+- **This app:** no changes.
+
+### Phase 3 step 3 notes: activity log filters and per-item history
+
+- **Admin site, Activity page:**
+  - Filter by who made the change (admins and workers), the type of change (schedule, time off, pickups and swaps, clock-ins, people, settings), a date range in the business's time zone, and words in the description, such as a worker's name.
+  - 50 changes at a time with "Load more", instead of a fixed latest 200.
+  - Filters stay in the page address, so a filtered view can be bookmarked or shared with another admin.
+  - Changes show in plain words ("Approved", "Clock-in fixed by an admin") and with the person's name instead of their email.
+- **History buttons** on the Time off, Shift requests and Time punches pages list every change to that item, oldest first, with who and when. For example: asked for time off, then approved by an admin. A clock-in's history includes the worker's own punches and every admin fix. A punch an admin replaced while fixing a clock-in drops out of that list, but the fix entry keeps the before and after times.
+- **Server:** `GET /api/admin/activity` (with `/options` and `/history`), admins only, own business only. The old `GET /api/admin/audit` still works.
 - **This app:** no changes.
 
 ### Phase 3 success checks
