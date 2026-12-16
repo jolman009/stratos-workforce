@@ -226,7 +226,7 @@ Week 6 to Week 8
    - Each fix is stored on the punch (who, when, why), written to the audit log with before and after, and sends the worker an alert.
    - Admin site: a "Fix" button on each clock-in on the Time punches page, and a quick "Add missing clock-out" for anyone still clocked in well after their shift ended.
    - This app: the clock-in's detail screen says "Fixed by <admin>: <reason>", and the alert opens that clock-in.
-2. **Needs-attention queue** (in review). See the notes below.
+2. **Needs-attention queue** (done, Dec 16). See the notes below.
    - One admin page listing everything waiting: pending time off, pickups and swaps waiting for an admin, missed clock-outs, and open shifts in the next 7 days.
    - A count badge in the top menu that refreshes on its own.
    - Approve or deny from the list, or jump to the item.
