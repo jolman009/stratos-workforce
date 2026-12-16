@@ -230,7 +230,7 @@ Week 6 to Week 8
    - One admin page listing everything waiting: pending time off, pickups and swaps waiting for an admin, missed clock-outs, and open shifts in the next 7 days.
    - A count badge in the top menu that refreshes on its own.
    - Approve or deny from the list, or jump to the item.
-3. **Activity log filters and per-item history** (in review). See the notes below.
+3. **Activity log filters and per-item history** (done, Dec 16). See the notes below.
    - Filter the Activity page by person, type of change and dates, with "Load more" instead of a fixed 200.
    - A "History" section on each time-off request, shift request and clock-in, showing every decision and change made to it.
 4. **Schedule by person.**
