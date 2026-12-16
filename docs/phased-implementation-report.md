@@ -226,7 +226,7 @@ Week 6 to Week 8
    - Each fix is stored on the punch (who, when, why), written to the audit log with before and after, and sends the worker an alert.
    - Admin site: a "Fix" button on each clock-in on the Time punches page, and a quick "Add missing clock-out" for anyone still clocked in well after their shift ended.
    - This app: the clock-in's detail screen says "Fixed by <admin>: <reason>", and the alert opens that clock-in.
-2. **Needs-attention queue.**
+2. **Needs-attention queue** (in review). See the notes below.
    - One admin page listing everything waiting: pending time off, pickups and swaps waiting for an admin, missed clock-outs, and open shifts in the next 7 days.
    - A count badge in the top menu that refreshes on its own.
    - Approve or deny from the list, or jump to the item.
@@ -253,6 +253,16 @@ Week 6 to Week 8
   - The worker gets an alert ("Your clock-in was fixed", "A clock-in was added for you", "A clock-in was removed") with the reason. Tapping it opens that clock-in; a removal opens Clock History.
   - The clock-in's detail screen shows "Fixed by <admin> on <date>: <reason>". These alerts sit under the Schedule filter.
 - **Database:** new columns `TimePunch.editedAt`, `editedByName`, `editReason` and `Alert.punchId` (migration `20261217000000_punch_edits`). Merge the admin site first so the migration runs before this app relies on it; this app works with older servers too.
+
+### Phase 3 step 2 notes: needs-attention queue
+
+- **Admin site, new Needs attention page** (second item in the top menu):
+  - Time off and pickup or swap requests waiting for an admin, with Approve, Deny, an optional note, and a link to the full page. Swaps still waiting for the coworker aren't listed, because there is nothing for the admin to do yet.
+  - Clock-ins that look like a forgotten clock-out (from the last 14 days), with "Add clock-out" pre-filled to the shift's end.
+  - Shifts in the next 7 days with open spots, how many pickup requests each has, and a link to that week of the schedule.
+- **Menu badge:** counts the requests and forgotten clock-outs, refreshes every minute, and updates right after any decision or punch fix. Open shifts aren't in the badge (some businesses leave shifts open on purpose, and a badge that never clears gets ignored); they have their own count on the page.
+- **Server:** `GET /api/attention`, admins only, own business only. The "forgot to clock out" rule now lives in the shared core package, so this page and the Time punches page always agree.
+- **This app:** no changes.
 
 ### Phase 3 success checks
 
