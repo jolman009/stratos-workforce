@@ -93,6 +93,11 @@ export function LoginScreen({ banner, error: serverError, isSigningIn, onSignIn 
             </button>
           </form>
         </div>
+        <p className="mt-6 text-center text-xs text-on-surface-variant">
+          <a href={`${ADMIN_URL}/terms`} target="_blank" rel="noreferrer" className="font-semibold text-primary hover:underline">Terms of service</a>
+          {' · '}
+          <a href={`${ADMIN_URL}/privacy`} target="_blank" rel="noreferrer" className="font-semibold text-primary hover:underline">Privacy notice</a>
+        </p>
       </main>
     </div>
   );
