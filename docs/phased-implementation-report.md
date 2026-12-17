@@ -355,7 +355,7 @@ The scope above was written when this app ran on a local SQLite demo. Most of it
    - Limits per person (or per address when signed out) on the calls worth protecting: business sign-up and invites, clock taps, time-off and shift requests, and exports. Going over returns 429 with "Too many tries, wait a minute", and both apps show that message. The limits are counted in each server copy's memory; Vercel can run several copies, so they stop bursts and runaway scripts rather than being exact.
    - Every text field gets a maximum length (names, notes, reasons, search), and the remaining unlimited ones are capped.
    - Standard security headers on every response (no framing by other sites, no content-type guessing, a strict referrer policy, HTTPS only).
-4. **Data export and cleanup.**
+4. **Data export and cleanup** (done, Dec 17). See the notes below.
    - Owners get "Download all data" in Settings: one file with the business's workers, shifts and assignments, time off, shift requests, clock punches, settings and the activity log, as JSON plus CSV sheets for the main lists. Each download is written to the activity log.
    - "Clear all data" first offers the download.
    - CI checks that the migration files produce exactly the Prisma schema, so a schema change without a migration fails the build instead of the deploy.
@@ -386,6 +386,16 @@ The scope above was written when this app ran on a local SQLite demo. Most of it
 - Security headers on every response (no framing, nosniff, strict referrer, no camera/microphone/location, HSTS); `X-Powered-By` removed. Confirmed on the live site.
 - The `DIRECT_URL` start-up warning no longer appears in production (migrations run from GitHub).
 - Admin commit 754f6a4; 9 new tests.
+
+### Phase 4 step 4 notes: data export and cleanup
+
+- Admin server `server/src/routes/exportAll.ts`: `GET /api/admin/export` returns one zip: `export.json` (format `schedule-me-now-export`, version 1, a count per table and every table of the business; password hashes are never included), CSV sheets for workers, shifts, time off, clock-ins and shift requests, and a README naming the time zone. CSV cells starting with `=`, `+`, `-` or `@` get a leading `'` so spreadsheets don't run them. Audited as `data.export`, and counted in the exports rate limit.
+- The download is on the admin site's **Admins** page and open to every admin, not only owners: admins can already see every record and clear all data, so limiting the backup to owners would not protect anything.
+- **Start fresh** (clear all data) asks "Download a copy first?" with a download button before anything is removed.
+- CI builds a throwaway database from the migrations and fails if it differs from `schema.prisma`. Checked both ways locally (no difference passes; an added column without a migration fails).
+- On phones, a hidden table label no longer makes admin pages a few pixels too wide.
+- This app: the old Express + SQLite server, its API test, the `/api` dev proxy, and the `express` and `dotenv` packages are removed. The two test files covering the app's own code moved to `tests/` and run with `npm test`, also in CI. `data/app-state.sqlite` was never committed (the folder is git-ignored).
+- Admin commit 73a5a55 (4 new tests); this app 63058bf. Both deployed and checked live.
 
 ### Phase 4 success checks
 
