@@ -65,14 +65,6 @@ export const DEFAULT_TIME_OFF_FORM: TimeOffFormState = {
   notes: '',
 };
 
-export const BALANCE_LIMITS: Record<LeaveType, number> = {
-  Vacation: 20,
-  Sick: 10,
-  Personal: 5,
-  Bereavement: 5,
-  Other: 0,
-};
-
 export function createDefaultAppState(): PersistedState {
   return {
     isAuthenticated: false,

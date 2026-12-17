@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { INITIAL_CLOCK_STATE } from '../src/appState';
 import { clockTimings } from '../src/features/clock/useClock';
-import { computeBalances, validateTimeOffForm } from '../src/features/time-off/useTimeOff';
+import { balanceFor, leftText, validateTimeOffForm } from '../src/features/time-off/useTimeOff';
+import { countLeaveDays, toTimeOffData } from '../src/api/admin';
 import type { ClockSession, TimeOffRequest } from '../src/types';
 
 // Checks for the logic that moved out of StratosApp.tsx into the feature hooks (Phase 1 split).
@@ -34,34 +35,46 @@ import type { ClockSession, TimeOffRequest } from '../src/types';
 
 // ---------- time-off balances ----------
 {
-  const request = (type: TimeOffRequest['type'], businessDays: number, status: TimeOffRequest['status']): TimeOffRequest => ({
-    id: `${type}-${status}-${businessDays}`,
-    type,
-    title: '',
-    dates: '',
-    duration: '',
-    businessDays,
-    status,
-    submissionDate: '',
-  });
-  const balances = computeBalances([
-    request('Vacation', 3, 'Approved'),
-    request('Vacation', 2, 'Pending'),
-    request('Vacation', 4, 'Rejected'),
-    request('Sick', 1, 'Cancelled'),
-    request('Personal', 9, 'Approved'),
-  ]);
-  assert.deepEqual(balances, { Vacation: 15, Sick: 10, Personal: 0 }, 'pending and approved count; denied/cancelled do not; never below 0');
-
+  // Only the dates can stop a request; the business's rules are warnings.
   const form = { type: 'Vacation' as const, startDate: '2026-12-21', endDate: '2026-12-23', notes: '' };
-  assert.equal(validateTimeOffForm(form, balances), null);
-  assert.match(validateTimeOffForm({ ...form, startDate: '' }, balances)!, /start date and end date/);
-  assert.match(validateTimeOffForm({ ...form, endDate: '2026-12-20' }, balances)!, /on or after the start date/);
-  // Dec 19-20, 2026 is a weekend.
-  assert.match(validateTimeOffForm({ ...form, startDate: '2026-12-19', endDate: '2026-12-20' }, balances)!, /at least one weekday/);
-  assert.equal(validateTimeOffForm({ ...form, type: 'Sick', startDate: '2026-12-19', endDate: '2026-12-20' }, balances), null, 'sick days can fall on a weekend');
-  assert.match(validateTimeOffForm({ ...form, type: 'Personal' }, balances)!, /only have 0 personal day/);
-  assert.equal(validateTimeOffForm({ ...form, type: 'Bereavement' }, balances), null, 'no balance limit for bereavement');
+  assert.equal(validateTimeOffForm(form), null);
+  assert.match(validateTimeOffForm({ ...form, startDate: '' })!, /start date and end date/);
+  assert.match(validateTimeOffForm({ ...form, endDate: '2026-12-20' })!, /on or after the start date/);
+  assert.equal(validateTimeOffForm({ ...form, startDate: '2026-12-19', endDate: '2026-12-20' }), null, 'a weekend is fine');
+
+  // Days counted the business's way. Dec 19-20, 2026 is a weekend.
+  assert.equal(countLeaveDays('2026-12-19', '2026-12-25', 'all'), 7);
+  assert.equal(countLeaveDays('2026-12-19', '2026-12-25', 'weekdays'), 5);
+  assert.equal(countLeaveDays('2026-12-19', '2026-12-20', 'weekdays'), 0);
+
+  // The server's rules and balances, with this app's names.
+  const data = toTimeOffData({
+    requests: [],
+    rules: {
+      allowances: { VACATION: 10, SICK: null, PERSONAL: 3, BEREAVEMENT: null, OTHER: null },
+      noticeDays: { VACATION: 14, SICK: 0, PERSONAL: 2, BEREAVEMENT: 0, OTHER: 0 },
+      countDays: 'weekdays',
+      blackouts: [{ start: '2026-12-20', end: '2026-12-31', label: 'Holiday rush' }],
+    },
+    year: 2026,
+    balances: [
+      { type: 'VACATION', allowance: 10, used: 7, pending: 5, left: -2 },
+      { type: 'SICK', allowance: null, used: 1, pending: 0, left: null },
+      { type: 'PERSONAL', allowance: 3, used: 1, pending: 0, left: 2 },
+    ],
+  });
+  assert.equal(data.rules.noticeDays.Vacation, 14);
+  assert.equal(data.rules.allowances.Sick, null);
+  assert.equal(data.rules.countDays, 'weekdays');
+  assert.equal(data.year, 2026);
+  assert.equal(leftText(balanceFor(data.balances, 'Vacation')), '2 days over');
+  assert.equal(leftText(balanceFor(data.balances, 'Personal')), '2 days left');
+  assert.equal(balanceFor(data.balances, 'Sick'), null, 'no limit means no balance');
+  assert.equal(leftText(balanceFor(data.balances, 'Sick')), 'No limit');
+  // An older server without rules: no limits at all.
+  const old = toTimeOffData({ requests: [] });
+  assert.deepEqual(old.balances, []);
+  assert.equal(old.rules.allowances.Vacation, null);
 }
 
 console.log('Feature logic tests passed.');
@@ -88,11 +101,16 @@ console.log('Feature logic tests passed.');
   assert.deepEqual(all.counts, { All: 5, Pending: 1, Approved: 2, Rejected: 1, Cancelled: 1 });
   assert.deepEqual(filterRequests(list, 'Approved').shown.map((r) => r.id), ['Approved', 'a2']);
 
-  const balances = { Vacation: 12, Sick: 10, Personal: 5 };
-  assert.equal(balanceEffect(make('Pending'), balances), 'Holds 3 weekdays of your vacation balance. 12 days left.');
-  assert.equal(balanceEffect(make('Approved'), balances), 'Uses 3 weekdays of your vacation balance. 12 days left.');
+  const balances = [
+    { type: 'Vacation' as const, allowance: 15, used: 0, pending: 3, left: 12 },
+    { type: 'Sick' as const, allowance: null, used: 0, pending: 0, left: null },
+  ];
+  assert.equal(balanceEffect(make('Pending'), balances, 'weekdays'), 'Holds 3 weekdays of your vacation balance. 12 days left this year.');
+  assert.equal(balanceEffect(make('Approved'), balances, 'weekdays'), 'Uses 3 weekdays of your vacation balance. 12 days left this year.');
+  // Counted as every day: Fri Dec 18 to Mon Dec 21 is 4 days.
+  assert.equal(balanceEffect(make('Approved', { startDate: '2026-12-18', endDate: '2026-12-21' }), balances, 'all'), 'Uses 4 days of your vacation balance. 12 days left this year.');
   assert.equal(balanceEffect(make('Rejected'), balances), 'This doesn’t count against your balance.');
-  assert.equal(balanceEffect(make('Pending', { type: 'Bereavement', businessDays: 1 }), balances), '1 weekday. Bereavement leave doesn’t use a balance.');
+  assert.equal(balanceEffect(make('Pending', { type: 'Sick', businessDays: 1 }), balances, 'weekdays'), '1 weekday. Sick leave has no yearly limit.');
 
   const tz = 'America/Chicago';
   const titles = (r: TimeOffRequest) => requestHistory(r, tz).map((s) => s.title);

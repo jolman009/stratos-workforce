@@ -1,17 +1,29 @@
 import { Umbrella, Stethoscope, User, CalendarDays, Activity, ChevronRight } from 'lucide-react';
+import type { LeaveBalance } from '../api/admin';
 import { TimeOffRequest } from '../types';
 
 interface BalanceCardProps {
-  type: 'Vacation' | 'Sick' | 'Personal';
-  balance: number;
-  maxBalance: number;
-  expiry?: string;
+  balance: LeaveBalance & { allowance: number; left: number };
+  /** "Resets Jan 1, 2027". */
+  resets?: string;
   description?: string;
   variant?: 'large' | 'small' | 'wide';
 }
 
-export function BalanceCard({ type, balance, maxBalance, expiry, description, variant = 'small' }: BalanceCardProps) {
-  const progress = Math.min((balance / maxBalance) * 100, 100);
+/** "4 used · 2 waiting" for the card. */
+function usageText(b: LeaveBalance) {
+  const parts = [`${b.used} used`];
+  if (b.pending) parts.push(`${b.pending} waiting for approval`);
+  return parts.join(' · ');
+}
+
+/** One leave type's days left this year, from the business's allowance. Going over shows "N over". */
+export function BalanceCard({ balance, resets, description, variant = 'small' }: BalanceCardProps) {
+  const { type, allowance, left } = balance;
+  const over = left < 0;
+  const shown = Math.abs(left);
+  const progress = allowance > 0 ? Math.min((Math.max(left, 0) / allowance) * 100, 100) : 0;
+  const unit = over ? `${shown === 1 ? 'day' : 'days'} over ${allowance}` : `/ ${allowance} days`;
 
   if (variant === 'large') {
     return (
@@ -20,59 +32,42 @@ export function BalanceCard({ type, balance, maxBalance, expiry, description, va
           <Umbrella className="w-10 h-10 mb-4 opacity-80" />
           <h3 className="font-headline text-lg font-bold opacity-90">{type}</h3>
           <div className="flex items-baseline gap-2 mt-2">
-            <span className="text-5xl font-black tracking-tighter">{balance}</span>
-            <span className="text-xl font-medium opacity-70 tracking-tight">/ {maxBalance} days</span>
+            <span className="text-5xl font-black tracking-tighter">{shown}</span>
+            <span className="text-xl font-medium opacity-70 tracking-tight">{unit}</span>
           </div>
           <div className="mt-8 space-y-2">
             <div className="h-2 w-full bg-white/20 rounded-full overflow-hidden">
-              <div 
-                className="bg-white h-full transition-all duration-1000 ease-out" 
-                style={{ width: `${progress}%` }}
-              ></div>
+              <div className="bg-white h-full transition-all duration-1000 ease-out" style={{ width: `${progress}%` }}></div>
             </div>
-            <p className="text-xs font-medium text-on-primary-container/80">{Math.round(progress)}% of annual allowance accrued</p>
+            <p className="text-xs font-medium text-on-primary-container/80">{usageText(balance)}</p>
           </div>
-          {expiry && <p className="mt-6 text-sm font-medium text-on-primary-container">Expires {expiry}</p>}
+          {resets && <p className="mt-6 text-sm font-medium text-on-primary-container">{resets}</p>}
         </div>
         <div className="absolute top-0 right-0 w-full h-full opacity-20 pointer-events-none bg-gradient-to-br from-primary-container via-transparent to-black"></div>
       </div>
     );
   }
 
-  if (variant === 'wide') {
-    return (
-      <div className="bg-white rounded-xl p-6 shadow-[0px_20px_40px_rgba(7,30,39,0.06)] border border-outline-variant/10">
-        <User className="text-tertiary w-8 h-8 mb-3" />
-        <h3 className="font-headline text-on-surface-variant font-bold text-sm uppercase tracking-widest">{type}</h3>
-        <div className="flex items-baseline gap-1 mt-1">
-          <span className="text-4xl font-extrabold text-on-surface tracking-tighter">{balance}</span>
-          <span className="text-sm font-medium text-on-surface-variant">/ {maxBalance} days</span>
-        </div>
-        <div className="mt-6 h-1.5 w-full bg-surface-container rounded-full overflow-hidden">
-          <div 
-            className="bg-tertiary h-full transition-all duration-1000 ease-out" 
-            style={{ width: `${progress}%` }}
-          ></div>
-        </div>
-        {description && <p className="mt-6 text-xs text-on-surface-variant leading-relaxed">{description}</p>}
-      </div>
-    );
-  }
-
+  const Icon = variant === 'wide' ? User : type === 'Sick' ? Stethoscope : CalendarDays;
   return (
-    <div className="bg-surface-container-highest rounded-xl p-6 border-l-4 border-secondary shadow-sm">
-      <Stethoscope className="text-secondary w-8 h-8 mb-3" />
+    <div
+      className={
+        variant === 'wide'
+          ? 'bg-white rounded-xl p-6 shadow-[0px_20px_40px_rgba(7,30,39,0.06)] border border-outline-variant/10'
+          : 'bg-surface-container-highest rounded-xl p-6 border-l-4 border-secondary shadow-sm'
+      }
+    >
+      <Icon className={`${variant === 'wide' ? 'text-tertiary' : 'text-secondary'} w-8 h-8 mb-3`} />
       <h3 className="font-headline text-on-surface-variant font-bold text-sm uppercase tracking-widest">{type}</h3>
       <div className="flex items-baseline gap-1 mt-1">
-        <span className="text-4xl font-extrabold text-on-surface tracking-tighter">{balance}</span>
-        <span className="text-sm font-medium text-on-surface-variant">/ {maxBalance} days</span>
+        <span className={`text-4xl font-extrabold tracking-tighter ${over ? 'text-error' : 'text-on-surface'}`}>{shown}</span>
+        <span className="text-sm font-medium text-on-surface-variant">{unit}</span>
       </div>
-      <div className="mt-8 h-1.5 w-full bg-surface-container rounded-full overflow-hidden">
-        <div 
-          className="bg-secondary h-full transition-all duration-1000 ease-out" 
-          style={{ width: `${progress}%` }}
-        ></div>
+      <div className="mt-6 h-1.5 w-full bg-surface-container rounded-full overflow-hidden">
+        <div className={`${variant === 'wide' ? 'bg-tertiary' : 'bg-secondary'} h-full transition-all duration-1000 ease-out`} style={{ width: `${progress}%` }}></div>
       </div>
+      <p className="mt-3 text-xs text-on-surface-variant">{usageText(balance)}</p>
+      {description && <p className="mt-3 text-xs text-on-surface-variant leading-relaxed">{description}</p>}
     </div>
   );
 }

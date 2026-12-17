@@ -300,6 +300,37 @@ export interface ServerTimeOff {
   cancelledAt?: string | null;
   /** My shifts during pending or approved time off that hasn't ended (only from the list endpoint). */
   shifts?: (ServerShift & { assignmentId: string })[];
+  /** Rules a pending request breaks (days left, notice, no-time-off dates). They never block it. */
+  warnings?: { code: string; message: string }[];
+}
+
+/** One leave type's balance for the year. `allowance` (and `left`) is null when the business sets no limit. */
+export interface LeaveBalance {
+  type: LeaveType;
+  allowance: number | null;
+  /** Approved days. */
+  used: number;
+  /** Days in pending requests. */
+  pending: number;
+  /** Can go below 0: rules only warn. */
+  left: number | null;
+}
+
+/** The business's time-off rules, from the admin dashboard's Settings page. */
+export interface TimeOffRules {
+  allowances: Record<LeaveType, number | null>;
+  /** Days' notice each type needs (0 = none). */
+  noticeDays: Record<LeaveType, number>;
+  /** Whether every day counts against a balance, or only Monday to Friday. */
+  countDays: 'all' | 'weekdays';
+  blackouts: { start: string; end: string; label: string }[];
+}
+
+export interface TimeOffData {
+  requests: TimeOffRequest[];
+  balances: LeaveBalance[];
+  rules: TimeOffRules;
+  year: number;
 }
 
 const LEAVE_IN: Record<ServerLeaveType, LeaveType> = {
@@ -324,6 +355,12 @@ export function countBusinessDays(startDate: string, endDate: string) {
     if (d.weekday <= 5) count += 1;
   }
   return count;
+}
+
+/** Days a request uses from a balance: every day, or only weekdays, per the business's rule. */
+export function countLeaveDays(startDate: string, endDate: string, countDays: TimeOffRules['countDays'] = 'all') {
+  if (countDays === 'weekdays') return countBusinessDays(startDate, endDate);
+  return Math.round(DateTime.fromISO(endDate).diff(DateTime.fromISO(startDate), 'days').days) + 1;
 }
 
 /** "Jul 12 - Jul 19, 2026", or "May 2, 2026" for one day. */
@@ -359,15 +396,53 @@ export function toTimeOffRequest(t: ServerTimeOff, now = Date.now(), tz = 'UTC')
     decidedAt: t.decidedAt ?? undefined,
     cancelledAt: t.cancelledAt ?? undefined,
     scheduledShifts: (t.shifts ?? []).map((s) => ({ ...toShiftSummary(s, tz), assignmentId: s.assignmentId })),
+    warnings: (t.warnings ?? []).map((w) => w.message),
   };
 }
 
-export async function fetchTimeOff(tz?: string): Promise<TimeOffRequest[]> {
-  const { requests } = await call<{ requests: ServerTimeOff[] }>('/me/time-off');
-  return requests.map((r) => toTimeOffRequest(r, Date.now(), tz));
+type ServerBalance = Omit<LeaveBalance, 'type'> & { type: ServerLeaveType };
+interface ServerRules {
+  allowances: Record<ServerLeaveType, number | null>;
+  noticeDays: Record<ServerLeaveType, number>;
+  countDays: 'all' | 'weekdays';
+  blackouts: TimeOffRules['blackouts'];
 }
 
-/** Ask for time off. It's pending until a manager approves it in the admin dashboard. */
+const NO_RULES: TimeOffRules = {
+  allowances: { Vacation: null, Sick: null, Personal: null, Bereavement: null, Other: null },
+  noticeDays: { Vacation: 0, Sick: 0, Personal: 0, Bereavement: 0, Other: 0 },
+  countDays: 'all',
+  blackouts: [],
+};
+
+/** The server's rules and balances, with this app's leave-type names. Missing parts mean no limits. */
+export function toTimeOffData(body: { requests: ServerTimeOff[]; balances?: ServerBalance[]; rules?: ServerRules; year?: number }, now = Date.now(), tz?: string): TimeOffData {
+  const rules: TimeOffRules = { ...NO_RULES, allowances: { ...NO_RULES.allowances }, noticeDays: { ...NO_RULES.noticeDays } };
+  if (body.rules) {
+    for (const [k, v] of Object.entries(body.rules.allowances ?? {})) if (LEAVE_IN[k as ServerLeaveType]) rules.allowances[LEAVE_IN[k as ServerLeaveType]] = v;
+    for (const [k, v] of Object.entries(body.rules.noticeDays ?? {})) if (LEAVE_IN[k as ServerLeaveType]) rules.noticeDays[LEAVE_IN[k as ServerLeaveType]] = v;
+    rules.countDays = body.rules.countDays === 'weekdays' ? 'weekdays' : 'all';
+    rules.blackouts = body.rules.blackouts ?? [];
+  }
+  return {
+    requests: body.requests.map((r) => toTimeOffRequest(r, now, tz)),
+    balances: (body.balances ?? []).filter((b) => LEAVE_IN[b.type]).map((b) => ({ ...b, type: LEAVE_IN[b.type] })),
+    rules,
+    year: body.year ?? new Date(now).getFullYear(),
+  };
+}
+
+export async function fetchTimeOff(tz?: string): Promise<TimeOffData> {
+  return toTimeOffData(await call<Parameters<typeof toTimeOffData>[0]>('/me/time-off'), Date.now(), tz);
+}
+
+/** What a request would break (days left, notice, no-time-off dates), without sending it. */
+export async function checkTimeOff(type: LeaveType, startDate: string, endDate: string): Promise<string[]> {
+  const { warnings } = await call<{ warnings: { message: string }[] }>('/me/time-off/check', { method: 'POST', json: { type: LEAVE_OUT[type], startDate, endDate } });
+  return warnings.map((w) => w.message);
+}
+
+/** Ask for time off. It's pending until a manager approves it in the admin dashboard. Warnings come back but never stop it. */
 export async function requestTimeOff(type: LeaveType, startDate: string, endDate: string, notes: string) {
   const created = await call<ServerTimeOff>('/me/time-off', { method: 'POST', json: { type: LEAVE_OUT[type], startDate, endDate, notes } });
   return toTimeOffRequest(created);

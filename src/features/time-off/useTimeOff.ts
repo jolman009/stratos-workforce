@@ -1,38 +1,38 @@
-import { FormEvent, useCallback, useState } from 'react';
-import { BALANCE_LIMITS, DEFAULT_TIME_OFF_FORM } from '../../appState';
-import { cancelTimeOff, countBusinessDays, fetchTimeOff, requestTimeOff } from '../../api/admin';
+import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { DEFAULT_TIME_OFF_FORM } from '../../appState';
+import { cancelTimeOff, checkTimeOff, fetchTimeOff, requestTimeOff, type LeaveBalance, type TimeOffRules } from '../../api/admin';
 import type { Feedback } from '../../lib/feedback';
 import { LeaveType, TimeOffFormState, TimeOffRequest } from '../../types';
 
-export type Balances = Record<'Vacation' | 'Sick' | 'Personal', number>;
+/** No limits, until the business's rules load. */
+export const NO_TIME_OFF_RULES: TimeOffRules = {
+  allowances: { Vacation: null, Sick: null, Personal: null, Bereavement: null, Other: null },
+  noticeDays: { Vacation: 0, Sick: 0, Personal: 0, Bereavement: 0, Other: 0 },
+  countDays: 'all',
+  blackouts: [],
+};
 
-/**
- * Days left per leave type. Pending and approved requests count against the balance;
- * denied and cancelled ones don't. (The limits are still fixed in this app: the admin
- * dashboard doesn't have allowances yet.)
- */
-export function computeBalances(requests: TimeOffRequest[]): Balances {
-  const used: Record<LeaveType, number> = { Vacation: 0, Sick: 0, Personal: 0, Bereavement: 0, Other: 0 };
-  for (const request of requests) {
-    if (request.status === 'Pending' || request.status === 'Approved') used[request.type] += request.businessDays;
-  }
-  return {
-    Vacation: Math.max(BALANCE_LIMITS.Vacation - used.Vacation, 0),
-    Sick: Math.max(BALANCE_LIMITS.Sick - used.Sick, 0),
-    Personal: Math.max(BALANCE_LIMITS.Personal - used.Personal, 0),
-  };
+/** The balance for one leave type, or null when the business sets no limit for it. */
+export function balanceFor(balances: LeaveBalance[], type: LeaveType): LeaveBalance | null {
+  const b = balances.find((x) => x.type === type);
+  return b && b.allowance != null ? b : null;
 }
 
-/** Checks the form before it's sent. Returns a message for the worker, or null if it's fine. */
-export function validateTimeOffForm(form: TimeOffFormState, balances: Balances): string | null {
+/** "3 days left", "1 day over" or "No limit". */
+export function leftText(b: LeaveBalance | null) {
+  if (!b || b.left == null) return 'No limit';
+  const n = Math.abs(b.left);
+  return `${n} day${n === 1 ? '' : 's'} ${b.left < 0 ? 'over' : 'left'}`;
+}
+
+/**
+ * Checks the form before it's sent. Returns a message for the worker, or null if it's fine.
+ * Only the dates can stop a request: the business's rules (days left, notice, no-time-off
+ * dates) are warnings the worker and the manager see, and the manager decides.
+ */
+export function validateTimeOffForm(form: TimeOffFormState): string | null {
   if (!form.startDate || !form.endDate) return 'Choose a start date and end date before submitting.';
   if (form.endDate < form.startDate) return 'The end date needs to be on or after the start date.';
-  const businessDays = countBusinessDays(form.startDate, form.endDate);
-  if (businessDays === 0 && form.type !== 'Sick') return 'Choose at least one weekday for this request.';
-  if (form.type in balances) {
-    const available = balances[form.type as keyof Balances];
-    if (businessDays > available) return `You only have ${available} ${form.type.toLowerCase()} day(s) available.`;
-  }
   return null;
 }
 
@@ -68,15 +68,23 @@ export function useTimeOff({ feedback, onSubmitted, tz }: UseTimeOffOptions) {
   /** The request open on the detail screen. */
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<TimeOffFilter>('All');
+  const [balances, setBalances] = useState<LeaveBalance[]>([]);
+  const [rules, setRules] = useState<TimeOffRules>(NO_TIME_OFF_RULES);
+  const [year, setYear] = useState(() => new Date().getFullYear());
+  /** What the request on the form would break, checked with the server as the worker types. */
+  const [formWarnings, setFormWarnings] = useState<string[]>([]);
 
-  const balances = computeBalances(requests);
   const lastSubmitted = requests.find((r) => r.id === lastSubmittedId) ?? null;
   const selected = requests.find((r) => r.id === selectedId) ?? null;
 
   const refresh = useCallback(
     async (zone = tz) => {
       try {
-        setRequests(await fetchTimeOff(zone));
+        const data = await fetchTimeOff(zone);
+        setRequests(data.requests);
+        setBalances(data.balances);
+        setRules(data.rules);
+        setYear(data.year);
       } catch (error) {
         showError('Could not load your time off.', error);
       }
@@ -84,9 +92,29 @@ export function useTimeOff({ feedback, onSubmitted, tz }: UseTimeOffOptions) {
     [showError, tz],
   );
 
+  // Check the form against the rules a moment after the type or dates change.
+  const { type, startDate, endDate } = form;
+  useEffect(() => {
+    if (!startDate || !endDate || endDate < startDate) {
+      setFormWarnings([]);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      checkTimeOff(type, startDate, endDate)
+        .then((w) => live && setFormWarnings(w))
+        // A failed check isn't worth an error: the server checks again when it's sent.
+        .catch(() => live && setFormWarnings([]));
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [type, startDate, endDate]);
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const problem = validateTimeOffForm(form, balances);
+    const problem = validateTimeOffForm(form);
     if (problem) {
       setFormError(problem);
       return;
@@ -131,12 +159,18 @@ export function useTimeOff({ feedback, onSubmitted, tz }: UseTimeOffOptions) {
     setFilter('All');
     setForm(DEFAULT_TIME_OFF_FORM);
     setFormError('');
+    setFormWarnings([]);
+    setBalances([]);
+    setRules(NO_TIME_OFF_RULES);
   };
 
   return {
     requests,
     balances,
+    rules,
+    year,
     form,
+    formWarnings,
     setForm,
     formError,
     isSubmitting,

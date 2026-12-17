@@ -65,6 +65,8 @@ export interface TimeOffRequest {
   canCancel?: boolean;
   /** Who asked for it: the worker in this app, or the manager added it. */
   source?: 'app' | 'manager';
+  /** Rules a pending request breaks, in words. They never block it; the manager sees them too. */
+  warnings?: string[];
   /** Business local dates (YYYY-MM-DD), both days included. */
   startDate?: string;
   endDate?: string;

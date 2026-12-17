@@ -4,14 +4,15 @@ import { Activity, AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, Clock, 
 import Layout from '../../components/Layout';
 import { StatusPill } from '../../components/TimeOff';
 import { Screen, TimeOffRequest, User } from '../../types';
-import type { TimeOffController } from './useTimeOff';
+import { countLeaveDays, type LeaveBalance, type TimeOffRules } from '../../api/admin';
+import { balanceFor, leftText, type TimeOffController } from './useTimeOff';
 
 interface TimeOffDetailScreenProps {
   banner?: ReactNode;
   onNavigate: (screen: Screen) => void;
   /** The business's time zone, so times match what the manager sees. */
   tz: string;
-  timeOff: Pick<TimeOffController, 'selected' | 'balances' | 'cancel'>;
+  timeOff: Pick<TimeOffController, 'selected' | 'balances' | 'rules' | 'cancel'>;
   user: User;
 }
 
@@ -52,19 +53,23 @@ export function requestHistory(r: TimeOffRequest, tz: string): Step[] {
   return steps;
 }
 
-/** What the request does to the worker's balance, in one sentence. */
-export function balanceEffect(r: TimeOffRequest, balances: Partial<Record<TimeOffRequest['type'], number>>) {
-  const days = `${r.businessDays} weekday${r.businessDays === 1 ? '' : 's'}`;
+/**
+ * What the request does to the worker's balance, in one sentence. Days are counted the
+ * business's way (every day, or weekdays only). Types without a yearly limit don't use one.
+ */
+export function balanceEffect(r: TimeOffRequest, balances: LeaveBalance[], countDays: TimeOffRules['countDays'] = 'all') {
+  const n = r.startDate && r.endDate ? countLeaveDays(r.startDate, r.endDate, countDays) : r.businessDays;
+  const unit = countDays === 'weekdays' ? 'weekday' : 'day';
+  const days = `${n} ${unit}${n === 1 ? '' : 's'}`;
   if (r.status === 'Rejected' || r.status === 'Cancelled') return 'This doesn’t count against your balance.';
-  // Same rule as the request form: only vacation, sick and personal leave have a balance.
-  if (!(r.type in balances)) return `${days}. ${r.type} leave doesn’t use a balance.`;
-  const left = balances[r.type as keyof typeof balances] ?? 0;
-  return `${r.status === 'Pending' ? 'Holds' : 'Uses'} ${days} of your ${r.type.toLowerCase()} balance. ${left} day${left === 1 ? '' : 's'} left.`;
+  const b = balanceFor(balances, r.type);
+  if (!b) return `${days}. ${r.type} leave has no yearly limit.`;
+  return `${r.status === 'Pending' ? 'Holds' : 'Uses'} ${days} of your ${r.type.toLowerCase()} balance. ${leftText(b)} this year.`;
 }
 
 /** One time-off request in full: dates, status, its history, the balance it uses and my shifts during it. */
 export function TimeOffDetailScreen({ banner, onNavigate, tz, timeOff, user }: TimeOffDetailScreenProps) {
-  const { selected: r, balances, cancel } = timeOff;
+  const { selected: r, balances, rules, cancel } = timeOff;
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -113,12 +118,16 @@ export function TimeOffDetailScreen({ banner, onNavigate, tz, timeOff, user }: T
             <dd className="font-headline font-bold text-on-surface">{r.duration}</dd>
           </div>
           <div>
-            <dt className="text-[10px] uppercase tracking-widest text-outline font-semibold">Weekdays</dt>
-            <dd className="font-headline font-bold text-on-surface">{r.businessDays}</dd>
+            <dt className="text-[10px] uppercase tracking-widest text-outline font-semibold">{rules.countDays === 'weekdays' ? 'Weekdays' : 'Counts as'}</dt>
+            <dd className="font-headline font-bold text-on-surface">
+              {r.startDate && r.endDate ? countLeaveDays(r.startDate, r.endDate, rules.countDays) : r.businessDays} {rules.countDays === 'weekdays' ? '' : 'days'}
+            </dd>
           </div>
         </dl>
-        <p className="text-sm text-on-surface-variant mt-4">{balanceEffect(r, balances)}</p>
+        <p className="text-sm text-on-surface-variant mt-4">{balanceEffect(r, balances, rules.countDays)}</p>
       </section>
+
+      {r.status === 'Pending' && (r.warnings?.length ?? 0) > 0 && <RuleWarnings warnings={r.warnings!} note="Your manager sees these too and can still approve it." />}
 
       {shifts.length > 0 && (
         <section className="rounded-xl p-5 mb-6 bg-error/5 border border-error/20">
@@ -185,5 +194,24 @@ export function TimeOffDetailScreen({ banner, onNavigate, tz, timeOff, user }: T
         </section>
       )}
     </Layout>
+  );
+}
+
+/** Notes about the business's time-off rules. They never stop a request. */
+export function RuleWarnings({ warnings, note }: { warnings: string[]; note: string }) {
+  return (
+    <section role="status" className="rounded-xl p-5 mb-6 bg-tertiary/5 border border-tertiary/20">
+      <h3 className="font-bold text-on-surface flex items-center gap-2">
+        <AlertTriangle size={18} className="text-tertiary" /> {warnings.length === 1 ? 'Something to know' : 'Some things to know'}
+      </h3>
+      <ul className="mt-2 space-y-1 list-disc pl-5">
+        {warnings.map((w) => (
+          <li key={w} className="text-sm text-on-surface">
+            {w}
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-on-surface-variant mt-2">{note}</p>
+    </section>
   );
 }
