@@ -636,3 +636,9 @@ The best next sprint is a Phase 1 sprint with these priorities:
 2. Add server validation and API tests for every existing targeted endpoint.
 3. Finish dead-end workflow removal in schedule, history, and notifications.
 4. Add a lightweight toast or inline-status system for success and failure feedback.
+
+### Delete this business (admin app, Dec 17 2026)
+
+- The business owner can now delete the whole business from the admin site's Admins page. It removes every admin and worker sign-in, then all of the business's data.
+- Effect on this app: workers of a deleted business are signed out on their next request, and their sign-in no longer works. No change to this app's code was needed.
+- The admin site's Privacy notice and Terms now say deletion can be done by the owner directly, as well as by email.
