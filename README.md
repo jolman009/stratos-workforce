@@ -33,6 +33,7 @@ Sign-in, shifts, clocking in/out, time off, alerts and profile come from the adm
 - The clock time is always the server's, never the phone's.
 - Time off requests go to the admin dashboard's **Time off** page for approval; the worker gets an alert with the decision.
 - Alerts (shift changes, open shifts, time-off decisions) and the profile (phone number, notifications switch) come from the admin dashboard.
+- Phone alerts: on Profile, each phone can turn on pop-up alerts (Web Push). The service worker in `public/sw.js` shows them and opens the Alerts screen when tapped; it also keeps an offline page and a copy of the app's own files, never data from the scheduling server. On iPhone this needs Add to Home Screen first (iOS 16.4+).
 - Only the dark-mode preference stays on the device. The shift swap button says swaps aren't available yet (Phase 2).
 
 ## Code layout

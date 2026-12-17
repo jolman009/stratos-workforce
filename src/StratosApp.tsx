@@ -4,6 +4,7 @@ import { fetchMe, getSupabase, signIn, signOut, type Me } from './api/admin';
 import { useFeedback } from './lib/feedback';
 import { useLiveSync } from './lib/useLiveSync';
 import { useScreen } from './lib/useScreen';
+import { resyncPush, turnOffForSignOut } from './lib/push';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { DashboardScreen } from './features/clock/DashboardScreen';
 import { useClock } from './features/clock/useClock';
@@ -58,6 +59,8 @@ export default function StratosApp() {
     setMe(account);
     profile.setAccount(account);
     await Promise.all([clock.refresh(), shifts.refresh(account.tz), clockHistory.refresh(), timeOff.refresh(account.tz), alerts.refresh(), profile.refresh(account), shiftChanges.refresh(account.tz)]);
+    // Phone alerts already on here: make sure the server still has this phone (e.g. after a reinstall).
+    void resyncPush();
     // The refresh functions are stable (useCallback), so this only needs to be made once.
   }, []);
 
@@ -122,6 +125,8 @@ export default function StratosApp() {
 
   /** Sign out and forget everything about this worker on this device (only dark mode stays). */
   const handleLogout = async () => {
+    // Stop phone alerts first, while still signed in: this phone shouldn't get this worker's alerts.
+    await turnOffForSignOut();
     await signOut().catch(() => {});
     setMe(null);
     clock.reset();
@@ -222,6 +227,7 @@ export default function StratosApp() {
           <ProfileScreen
             {...shared}
             editForm={profile.editForm}
+            feedback={feedback}
             isEditingProfile={profile.isEditing}
             onEditFormChange={profile.setEditForm}
             onLogout={handleLogout}

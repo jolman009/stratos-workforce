@@ -1,11 +1,14 @@
 import { ReactNode } from 'react';
 import { Badge, Bell, ChevronRight, LogOut, Mail, Moon, Phone, Settings } from 'lucide-react';
 import Layout from '../../components/Layout';
+import type { Feedback } from '../../lib/feedback';
 import { AppSettings, Screen, User } from '../../types';
+import { PhoneAlerts } from './PhoneAlerts';
 
 interface ProfileScreenProps {
   banner?: ReactNode;
   editForm: { name: string; phone: string };
+  feedback: Pick<Feedback, 'showError' | 'showNotice' | 'clearError'>;
   isEditingProfile: boolean;
   onEditFormChange: (next: { name: string; phone: string }) => void;
   onNavigate: (screen: Screen) => void;
@@ -21,6 +24,7 @@ interface ProfileScreenProps {
 export function ProfileScreen({
   banner,
   editForm,
+  feedback,
   isEditingProfile,
   onEditFormChange,
   onLogout,
@@ -110,13 +114,14 @@ export function ProfileScreen({
               </div>
               <div>
                 <p className="font-bold text-on-surface">Notifications</p>
-                <p className="text-xs text-on-surface-variant">Flag new shift and time-off alerts as unread</p>
+                <p className="text-xs text-on-surface-variant">New shift and time-off alerts, marked unread</p>
               </div>
             </div>
             <div className={`w-11 h-6 rounded-full relative transition-colors ${settings.notificationsEnabled ? 'bg-secondary' : 'bg-surface-dim'}`}>
               <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${settings.notificationsEnabled ? 'right-1' : 'left-1'}`}></div>
             </div>
           </button>
+          <PhoneAlerts accountAlertsOn={settings.notificationsEnabled} feedback={feedback} />
           <button type="button" onClick={onToggleDarkMode} className="w-full flex items-center justify-between p-5 hover:bg-surface-container-low transition-colors group text-left">
             <div className="flex items-center gap-4">
               <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center shadow-sm">

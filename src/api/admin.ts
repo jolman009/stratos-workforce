@@ -658,3 +658,17 @@ export interface Profile {
 
 export const fetchProfile = () => call<Profile>('/me/profile');
 export const updateProfile = (patch: { phone?: string; alertsEnabled?: boolean }) => call<Profile>('/me/profile', { method: 'PATCH', json: patch });
+
+// ---------- phone alerts (Web Push) ----------
+// The browser's push "subscription" for this phone is saved with the worker, so the server can
+// alert it about new shifts, approved time off and swaps. See src/lib/push.ts.
+
+export interface PushSubscriptionJson {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+export const fetchPushKey = () => call<{ publicKey: string | null }>('/push/key');
+export const savePushSubscription = (subscription: PushSubscriptionJson) =>
+  call<{ ok: boolean; devices: number }>('/push/subscriptions', { method: 'POST', json: { app: 'worker', subscription } });
+export const deletePushSubscription = (endpoint: string) => call<{ ok: boolean }>('/push/subscriptions', { method: 'DELETE', json: { endpoint } });
+export const sendPushTest = () => call<{ devices: number }>('/push/test', { method: 'POST', json: { app: 'worker' } });
