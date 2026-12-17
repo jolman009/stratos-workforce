@@ -462,7 +462,7 @@ Week 12 and beyond
 
 ### Delivery plan (one step at a time, admin site; this app only where noted)
 
-1. **Fill open shifts (no AI)**
+1. **Fill open shifts (no AI)** (done, Dec 17). See the notes below.
    - **Button and preview:** "Fill open shifts" on the Schedule page, for the week or month shown. It shows a preview before anything is saved: who goes where, and why (for example "fewest hours this week" or "has the position").
    - **How spots are filled:** it fills every open spot it can, one spot at a time, starting with the hardest to staff. Each pick counts towards that person's hours for the later picks, so nobody is pushed into overtime or short rest by the batch.
    - **Spots it can't fill:** these are listed with the reason, such as "nobody free with this position".
@@ -514,6 +514,27 @@ Week 12 and beyond
      - how long data is kept;
      - how to export or delete it.
    - **Review:** the owner reviews the text and adds the business name and contact details before it goes live. A lawyer's review is recommended. The draft is a starting point, not legal advice.
+
+### Phase 5 step 1 notes: fill open shifts
+
+- **Where:** a "Fill open shifts" button on the admin site's Schedule page, for the week shown, or the calendar month in Month view. It covers up to 6 weeks at a time, and skips shifts that have already started.
+- **How it picks:**
+  - The core package's `autoFill` counts each shift's open spots (headcount minus people on it).
+  - It sorts the spots by how many people could take them before any picks, fewest first, then by start time.
+  - For each spot it takes the top person from `rankCandidates`, but only someone with no error and no warning. This rules out overtime, going over their own maximum hours, too many nights in a row, short rest, time off, being unavailable and double-booking.
+  - Each pick is added to the plan before the next spot, so later picks see those hours.
+  - A spot where everyone left would get a warning stays open, so the owner can decide.
+- **The preview** groups picks by day, with a reason for each (for example "8h that week before this shift; 2 others could also take it"). Spots that can't be filled get a reason too, such as "Nobody free: 2 on time off, 1 not available then".
+- **Saving:**
+  - The owner can untick any pick before saving.
+  - The server checks every kept pick again against the schedule as it is now, plus the picks saved before it.
+  - A pick that would break a rule, raise a warning, overfill the shift, or is for a shift that started or was removed, is skipped and the reason is shown.
+  - The rest are saved together, each worker gets the usual "You have been scheduled" alert, and one Activity entry records the batch.
+  - Saving is limited to 20 times per 10 minutes per person.
+- **Positions:** a shift's position is not matched yet, because workers don't have positions in the data. This can be added later if businesses use positions.
+- **Tests:**
+  - 8 core tests: a full week with nobody breaking a rule, never over anyone's hours, hardest spot first, several people on one shift, started shifts skipped, and the reasons.
+  - 5 server tests: the preview saves nothing; untick, stale picks and rule-breaking picks are skipped; long ranges and other businesses' shifts are refused; admins only.
 
 ### Phase 5 success checks
 
