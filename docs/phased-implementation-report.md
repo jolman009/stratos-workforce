@@ -571,6 +571,20 @@ Week 12 and beyond
 - **Model handling:** answers must match a fixed JSON shape or are recorded as invalid. Opus requests use the server-side fallback for refusals. Effort is set to low to keep costs down.
 - **Tests:** 10 server tests with a fake AI client: pricing, off by default, owner-only changes with audit, what is sent (no emails or phones), reuse, Haiku, refusals, bad answers and errors, the monthly limit, the 30-day clean-up, pickup summaries, and missing or finished requests.
 
+### Phase 5 step 4 notes: ask in plain words
+
+- **Where:** an "Ask in plain words" box at the top of the admin site's Reports page, shown only when AI help is on. It is on Reports instead of a new menu item because the desktop menu is full, and the answers use the same numbers as that page.
+- **How it answers:**
+  - Claude never writes database queries. It can only call five read-only lookups, which the server runs inside the signed-in business: workers, shifts (with open spots), hours by worker, time off, and the activity log.
+  - Lookups never return emails or phone numbers. Activity entries name the admin, not their email.
+  - Hours by worker uses the same weekly report as the Reports page, counted in whole schedule weeks. When the question covers part of a week, the result says the range was widened.
+  - Bad lookup input (a wrong date, a range over 93 days) goes back to Claude as an error to fix.
+- **The answer** is short and plain, lists the lookups used with their dates, and says "I can’t answer that from the schedule data" when the lookups can't answer it. Text in names, notes and activity entries is treated as data, never as instructions.
+- **Limits:** at most 6 lookups and 5 rounds per question, 20 questions per 10 minutes per person, plus the monthly spending limit and 120 AI calls an hour per business from step 3.
+- **Call log:** each question is one AI call entry with the question, every lookup and its result, the answer, and the total tokens and cost.
+- **Model handling:** strict lookup schemas, cached instructions and lookup list, medium effort, refusal fallback on Opus, and each reply is sent back unchanged so Claude's reasoning carries across rounds.
+- **Tests:** 7 server tests: hours match the weekly report, only this business's data with no emails or phones, bad input wording, the lookup and round limits, refusals and errors logged, and nothing sent when AI help is off.
+
 ### Phase 5 success checks
 
 - **Fill open shifts:** it fills a week without breaking any rule that manual assigning checks, and the owner sees every pick before it is saved.
