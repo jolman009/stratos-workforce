@@ -10,7 +10,7 @@
 //    server (another address) and sign-in goes to Supabase, so they are never stored here.
 //
 // Bump VERSION to throw away every old cache on the next visit.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL_CACHE = `mys-shell-${VERSION}`;
 const ASSET_CACHE = `mys-assets-${VERSION}`;
 const MAX_ASSETS = 60;
