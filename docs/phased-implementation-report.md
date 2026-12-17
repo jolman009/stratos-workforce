@@ -585,6 +585,20 @@ Week 12 and beyond
 - **Model handling:** strict lookup schemas, cached instructions and lookup list, medium effort, refusal fallback on Opus, and each reply is sent back unchanged so Claude's reasoning carries across rounds.
 - **Tests:** 7 server tests: hours match the weekly report, only this business's data with no emails or phones, bad input wording, the lookup and round limits, refusals and errors logged, and nothing sent when AI help is off.
 
+### Phase 5 step 5 notes: terms and privacy pages
+
+- **Where:** public `/terms` and `/privacy` pages on the admin site, the same signed in or out. Linked from:
+  - the landing page footer;
+  - sign-up, with "By creating an account, you agree to…";
+  - every sign-in card;
+  - this app's sign-in screen (they open in a new tab).
+- **Owner details:** operator name, contact email, governing law (Texas), data location (US East, Virginia) and effective date (December 17, 2026) live in the admin site's `web/src/legal.ts`. If any is empty, both pages show a Draft notice and [placeholders].
+- **Written from the code:** what is stored, processors (Supabase, Vercel, and Anthropic only when AI help is on), retention (AI records 30 days) and how to export or delete data.
+- **Facts stated plainly:**
+  - the activity log keeps a deleted worker's name, email and phone;
+  - there is no delete-business button yet, so the owner emails to have a whole business deleted (within 30 days).
+- **Review:** plain-language starting point, not legal advice. A lawyer's review is recommended.
+
 ### Phase 5 success checks
 
 - **Fill open shifts:** it fills a week without breaking any rule that manual assigning checks, and the owner sees every pick before it is saved.
