@@ -433,6 +433,99 @@ Week 12 and beyond
 
 - AI features reduce user effort without becoming a dependency for core workflows
 
+### Decisions (Dec 17)
+
+- **Scope: four features plus legal pages.** Fill open shifts automatically, time-off rules, AI summaries of requests, and asking questions in plain words. Terms of service and privacy pages are added too.
+- **AI uses the Claude API, and each business opts in.** It is off until a business owner turns it on. The owner sees what data is sent before turning it on. A global switch in the server settings can turn AI off for everyone.
+- **Only two features use AI: request summaries and plain-words questions.** Filling open shifts and time-off rules are normal code. They give the same answer every time, can be tested, and cost nothing to run.
+- **Out of scope for now:**
+  - real email or text alerts;
+  - AI that changes data by itself;
+  - a Manager role.
+
+### What already exists (no work needed)
+
+- **Ranking people for one shift:** `rankCandidates` in the admin site's core package ranks workers for one open spot. It checks these rules:
+  - availability
+  - time off
+  - overlapping shifts
+  - weekly hours and overtime
+  - rest before and after the shift
+  - position, when the shift has one
+
+  The replacement flow already uses it. Step 1 runs it across a whole week.
+- **Shift positions and headcount:** shifts and templates already have a position and a headcount, so "open spots" can be counted.
+- **Time-off records:** requests already have a type (vacation, sick, personal, bereavement, other), dates, a status and a decision note.
+
+  Nothing tracks allowances or balances yet. This app's balance card uses fixed numbers in `src/features/time-off/useTimeOff.ts`.
+- **Needs attention, activity log, rate limits, request ids and the settings check** (Phases 3 and 4). The new features plug into them.
+
+### Delivery plan (one step at a time, admin site; this app only where noted)
+
+1. **Fill open shifts (no AI)**
+   - **Button and preview:** "Fill open shifts" on the Schedule page, for the week or month shown. It shows a preview before anything is saved: who goes where, and why (for example "fewest hours this week" or "has the position").
+   - **How spots are filled:** it fills every open spot it can, one spot at a time, starting with the hardest to staff. Each pick counts towards that person's hours for the later picks, so nobody is pushed into overtime or short rest by the batch.
+   - **Spots it can't fill:** these are listed with the reason, such as "nobody free with this position".
+   - **Accepting:** the owner can untick any suggestion before accepting. Accepting saves the assignments in one go and writes one activity-log entry.
+   - **Safety checks:** the same rule checks as manual assigning run again on save, so a stale preview can't break the rules.
+2. **Time-off rules (no AI)**
+   - **Settings:** a new "Time off rules" section. It holds the days per year for each type, and blank means no limit. It also holds the notice needed (for example 14 days for vacation) and optional blackout dates (for example a holiday season).
+   - **Balances:** each worker has a balance of used, pending and left days per type for the current year. It shows on the Time off page and on the worker's People page.
+   - **Warnings:** Needs attention and the approve dialog show a warning when a request breaks a rule: over the balance, short notice, or blackout dates. The owner can still approve. The rules warn and never block.
+   - **This app:** the balance card and the request form use the business's real rules instead of fixed numbers. The form shows the same warnings before sending.
+3. **AI groundwork and request summaries**
+   - **Setup:**
+     - The official Anthropic SDK (`@anthropic-ai/sdk`) runs on the server only.
+     - The API key is an `ANTHROPIC_API_KEY` secret that the owner adds in Vercel. It is never typed into chat or saved in the repo.
+     - The settings check treats the key as optional. AI is simply unavailable without it.
+   - **Opt-in:** Settings gets an "AI help" section. It says what is sent: worker names, shift times, request dates and notes. Emails and phone numbers are never sent. It only switches on after the owner agrees.
+   - **Model:** Claude Opus 5.5.
+     - Server-side refusal fallbacks are turned on, so a refused request is retried on a fallback model.
+     - The fixed instructions are cached, so repeated calls cost less.
+     - Low effort for summaries.
+     - Answers are checked against a fixed shape before they are shown.
+   - **Cost and logging:**
+     - Every AI call is saved in a new table for that business: the feature, tokens, cost, result, and the prompt and answer. Rows are deleted after 30 days.
+     - The owner can see them in Settings. This keeps prompts out of Vercel's logs, which still never hold names.
+     - Each business has a monthly spending cap and a rate limit. Going over turns AI off until next month and shows why.
+   - **Summaries:** each time-off or shift request on Needs attention gets a short summary. It says:
+     - which shifts it affects and whether coverage drops below the target;
+     - who could cover, using `rankCandidates`;
+     - any time-off rule warnings from step 2.
+
+     A summary is made once per version of the request and reused.
+   - **Without AI:** if AI is off, over the cap or failing, the page shows the plain request as today. Approving and denying never wait on AI.
+   - **Rough cost:** about 1 to 2 cents per summary. Claude Haiku 5.5 costs about a fortieth as much and can be chosen instead.
+4. **Ask in plain words**
+   - **The box:** an "Ask" box for owners, for questions like "Who worked the most overtime last month?" or "Who is off next Friday?"
+   - **How it answers:**
+     - The model never writes database queries.
+     - It can only call a fixed set of read-only lookups that our server runs inside the signed-in business: shifts in a date range, hours by worker, time off, open spots, and activity-log search.
+     - Numbers in the answer come from those lookups, and the answer lists which lookups it used.
+   - **Limits:**
+     - A few lookups per question.
+     - The same caps and AI-call log as step 3.
+     - Questions it can't answer from the lookups get "I can't answer that from the schedule data".
+5. **Terms of service and privacy pages**
+   - **The pages:** public `/terms` and `/privacy` pages on the admin site, linked from the landing page, sign-up and this app's sign-in.
+   - **What they cover:**
+     - what is stored;
+     - who processes it: Supabase for the database and sign-in, Vercel for hosting, and Anthropic only for businesses that turn AI on;
+     - how long data is kept;
+     - how to export or delete it.
+   - **Review:** the owner reviews the text and adds the business name and contact details before it goes live. A lawyer's review is recommended. The draft is a starting point, not legal advice.
+
+### Phase 5 success checks
+
+- **Fill open shifts:** it fills a week without breaking any rule that manual assigning checks, and the owner sees every pick before it is saved.
+- **Time-off rules:** balances and warnings match the business's rules on both sites.
+- **AI is optional:**
+  - with AI off or failing, every workflow works as before;
+  - no AI call happens for a business that has not opted in;
+  - every AI call is logged with its cost and stays under the monthly cap.
+- **Ask:** answers use only the signed-in business's data, and their numbers match the reports.
+- **Legal pages:** the terms and privacy pages are live and linked, after the owner's review.
+
 ## Cross-Phase Needs
 
 These should be tracked throughout implementation:
