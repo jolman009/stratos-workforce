@@ -554,6 +554,23 @@ Week 12 and beyond
   - The form no longer refuses weekend-only or over-balance requests itself; only bad dates are refused.
 - **Tests:** 10 core tests (balances, counting, notice, periods, wording), 6 server tests (saving and checking rules, warnings on both sides, balances table), and new worker app tests for the mapping, day counting and wording.
 
+### Phase 5 step 3 notes: AI groundwork and request summaries
+
+- **Where:** admin site only. An "AI help" section on Settings, and summaries on Needs attention. The worker app is unchanged.
+- **Turning it on:**
+  - Off by default. Only the business owner can turn it on, after ticking that they agree to what is sent.
+  - The owner picks Claude Opus 5.5 (default) or the cheaper Haiku 5.5, and a monthly limit in US dollars ($5 by default, up to $500).
+  - The server also needs `ANTHROPIC_API_KEY` set in Vercel. Without it, the section says AI isn't set up, and everything else works as before. `AI_DISABLED=1` turns AI off for every business.
+- **What is sent:** worker names, shift names and times, request dates, types and notes, coverage counts and rule warnings. Emails and phone numbers are never sent.
+- **Summaries:**
+  - Each pending time-off and shift request (pickup or swap) gets a short summary and up to 6 points: the shifts it affects, whether a shift would be short, up to 3 people who could cover with no rule problems, and any time-off rule warnings.
+  - A summary is made once per version of the request's facts and reused, so opening the page again costs nothing.
+  - Approve and Deny never wait for AI. If AI is off, over the limit or fails, the card shows the plain request or a one-line reason.
+- **Call log:** a new `AiCall` table (with row level security) records each call's feature, model, result, tokens, cost, prompt and answer. Settings lists the latest 50. Rows are deleted after 30 days, and they are included in Download all data and removed by Clear all data.
+- **Limits:** the monthly limit is counted in the business's time zone. There are also 120 AI calls an hour per business and 60 summary requests per 10 minutes per person.
+- **Model handling:** answers must match a fixed JSON shape or are recorded as invalid. Opus requests use the server-side fallback for refusals. Effort is set to low to keep costs down.
+- **Tests:** 10 server tests with a fake AI client: pricing, off by default, owner-only changes with audit, what is sent (no emails or phones), reuse, Haiku, refusals, bad answers and errors, the monthly limit, the 30-day clean-up, pickup summaries, and missing or finished requests.
+
 ### Phase 5 success checks
 
 - **Fill open shifts:** it fills a week without breaking any rule that manual assigning checks, and the owner sees every pick before it is saved.
