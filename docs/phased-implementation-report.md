@@ -536,6 +536,24 @@ Week 12 and beyond
   - 8 core tests: a full week with nobody breaking a rule, never over anyone's hours, hardest spot first, several people on one shift, started shifts skipped, and the reasons.
   - 5 server tests: the preview saves nothing; untick, stale picks and rule-breaking picks are skipped; long ranges and other businesses' shifts are refused; admins only.
 
+### Phase 5 step 2 notes: time-off rules
+
+- **Where:** a "Time-off rules" section on the admin site's Settings page, saved as the `timeOffRules` setting (no database change).
+- **The rules:**
+  - Days per year for each leave type, or no limit (the default).
+  - Days' notice for each type. Sick and bereavement leave never get notice or blackout warnings.
+  - Whether every day or only Monday to Friday counts against a balance.
+  - Up to 50 named periods when time off is hard to give (for example "Holiday rush, Dec 20 to Dec 31").
+- **Rules only warn.** A request that goes over the days left, is short notice or overlaps one of those periods is still sent. The warnings are worded for the reader ("You have 3 vacation days left…" for the worker, "Ann has…" for the manager).
+- **Balances:** approved days are "used", pending days are "waiting", and "left" can go below 0. Days are counted per calendar year, so a request over New Year counts in each year.
+- **Admin site:** each request on the Time off page shows its warnings and balance line, a balances table shows everyone by year, and Needs attention shows the warnings on pending requests.
+- **Worker app:**
+  - The balance cards come from the server instead of fixed limits, and only types with a limit get a card.
+  - The request form shows the real notice for the type and checks the dates with the server (`POST /api/me/time-off/check`) a moment after they change. Warnings show on the form but never stop sending.
+  - A pending request's detail screen shows its warnings.
+  - The form no longer refuses weekend-only or over-balance requests itself; only bad dates are refused.
+- **Tests:** 10 core tests (balances, counting, notice, periods, wording), 6 server tests (saving and checking rules, warnings on both sides, balances table), and new worker app tests for the mapping, day counting and wording.
+
 ### Phase 5 success checks
 
 - **Fill open shifts:** it fills a week without breaking any rule that manual assigning checks, and the owner sees every pick before it is saved.
