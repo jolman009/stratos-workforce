@@ -5,7 +5,7 @@
  * service plus two keys). We send it to the scheduling server, which then alerts this phone
  * about new shifts, approved time off and swaps. The service worker (public/sw.js) shows them.
  */
-import { deletePushSubscription, fetchPushKey, savePushSubscription, sendPushTest, type PushSubscriptionJson } from '../api/admin';
+import { AdminApiError, deletePushSubscription, fetchPushKey, savePushSubscription, sendPushTest, type PushSubscriptionJson } from '../api/admin';
 
 export type PushState =
   | 'unsupported' // this browser can't do push alerts
@@ -118,7 +118,19 @@ export async function resyncPush(): Promise<void> {
   if (sub) await save(sub).catch(() => {});
 }
 
-export async function sendTestAlert(): Promise<number> {
-  const { devices } = await sendPushTest();
-  return devices;
+/**
+ * 'expired': the server has no working registration for this phone (its push service rejected it, or
+ * it was removed). The browser's copy is useless then, so it's dropped: "Turn on" makes a fresh one.
+ */
+export async function sendTestAlert(): Promise<'sent' | 'expired'> {
+  try {
+    await sendPushTest();
+    return 'sent';
+  } catch (e) {
+    if (e instanceof AdminApiError && e.status === 409) {
+      await turnOff();
+      return 'expired';
+    }
+    throw e;
+  }
 }

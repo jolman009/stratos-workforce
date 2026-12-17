@@ -62,7 +62,11 @@ export function PhoneAlerts({
 
   const test = () =>
     run(async () => {
-      await sendTestAlert();
+      if ((await sendTestAlert()) === 'expired') {
+        setState('off');
+        feedback.showNotice('Alerts had stopped working on this phone. Tap “Turn on phone alerts” to set them up again.');
+        return;
+      }
       feedback.showNotice('Test alert sent. It should pop up in a few seconds.');
     }, 'Could not send a test alert.');
 
