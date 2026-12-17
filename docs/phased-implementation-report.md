@@ -71,7 +71,7 @@ Week 1 to Week 2
 - Success messages now show for saved profile changes and cancelled time-off requests, and hide themselves after a few seconds. Errors can be dismissed.
 - The device no longer keeps a copy of the worker's data: only the dark-mode choice is stored. Old saved copies are deleted on the next visit (the dark-mode choice is kept).
 - Removed dead ends: the dashboard's placeholder "timesheet pending approval" card (no real data, and its Review button did nothing) is now a Timesheet card that opens Recent Shifts, and the Schedule screen's button says "Stop Break" during a break instead of doing nothing.
-- New tests (`server/features.test.ts`, run by `npm run test:admin`) cover the clock timers, time-off balances and the time-off form checks.
+- New tests (`tests/features.test.ts`, run by `npm test`) cover the clock timers, time-off balances and the time-off form checks.
 - Shift swaps stay a Phase 2 workflow; the button says so instead of faking a draft.
 
 - `StratosApp.tsx` still owns most screen rendering and orchestration logic, so the front-end architecture work is only partially complete.
@@ -128,7 +128,7 @@ Week 1 to Week 2
   - Shift-change alerts open Shift Changes at the request with that shift: one waiting for the worker's answer first, then one still in progress, then any other. An open-shift alert points at the open shift.
   - Time-off alerts still open the exact request.
   - If the shift or request is gone, the screen says so instead of pointing at nothing.
-- **Tests:** `alertCategory` and `toNotification` links in `server/admin-mapping.test.ts`; filters, counts and `findShiftChangeFocus` in `server/features.test.ts`.
+- **Tests:** `alertCategory` and `toNotification` links in `tests/admin-mapping.test.ts`; filters, counts and `findShiftChangeFocus` in `tests/features.test.ts`.
 ### Timeline
 
 Week 3 to Week 5
@@ -174,7 +174,7 @@ Week 3 to Week 5
   - A summary line ("N of M clock-ins · X hrs · searching since Nov 15"). Search covers only what's loaded, so older clock-ins still need "Show older clock-ins".
 - **Kept while you move around:** the choices live in the feature hooks, so they're still set after opening a clock-in or swapping a shift; they clear on sign-out.
 - **Shared pieces:** `src/components/FilterChips.tsx` (Alerts uses it too), `src/components/SearchSortBar.tsx` and `src/lib/search.ts`.
-- **Tests:** `server/features.test.ts` ("Search, filter and sort tests").
+- **Tests:** `tests/features.test.ts` ("Search, filter and sort tests").
 
 ## Phase 3: Manager and Approval Operations
 

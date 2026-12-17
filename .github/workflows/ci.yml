@@ -29,8 +29,5 @@ jobs:
       - name: Build app
         run: npm run build
 
-      - name: Run API tests
-        run: npm run test:api
-
-      - name: Run admin link tests
-        run: npm run test:admin
+      - name: Run tests
+        run: npm test

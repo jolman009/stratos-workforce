@@ -6,7 +6,7 @@
 
 The team app for **Schedule Me Now**: it uses the same logo, icons and colours (originals in `docs/brand/`).
 
-Workforce scheduling, clock tracking, notifications, and time-off management built with React, Vite, and a local Express + SQLite API.
+Workforce scheduling, clock tracking, notifications, and time-off management built with React and Vite. All data lives on the admin dashboard's server.
 
 ## Run Locally
 
@@ -15,12 +15,12 @@ Workforce scheduling, clock tracking, notifications, and time-off management bui
 
 1. Install dependencies:
    `npm install`
-2. Start the local API in one terminal:
-   `npm run dev:server`
-3. Start the Vite app in a second terminal:
-   `npm run dev:client`
+2. Start the app:
+   `npm run dev`
+3. Run the checks:
+   `npm run lint` (type check) and `npm test`
 
-The front end hydrates from `GET /api/state`, sends targeted mutations to the local API when it is available, and falls back to browser storage when it is not.
+The app talks straight to the admin dashboard's API (see below); there is no local server.
 
 ## Linked to the admin dashboard
 
@@ -34,7 +34,6 @@ Sign-in, shifts, clocking in/out, time off, alerts and profile come from the adm
 - Time off requests go to the admin dashboard's **Time off** page for approval; the worker gets an alert with the decision.
 - Alerts (shift changes, open shifts, time-off decisions) and the profile (phone number, notifications switch) come from the admin dashboard.
 - Only the dark-mode preference stays on the device. The shift swap button says swaps aren't available yet (Phase 2).
-- The local Express + SQLite server in `server/` is no longer used by the app; it's kept for its API tests until it's removed.
 
 ## Code layout
 

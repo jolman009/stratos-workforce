@@ -11,7 +11,7 @@ export const PAGE_DAYS = 30;
 /** Don't page back further than this. */
 export const MAX_DAYS_BACK = 365;
 
-// ---------- pure helpers (tested in server/features.test.ts) ----------
+// ---------- pure helpers (tested in tests/features.test.ts) ----------
 
 /** "1h 05m", "45m". */
 export function formatDuration(minutes: number) {
