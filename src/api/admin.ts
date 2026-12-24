@@ -27,6 +27,10 @@ export class AdminApiError extends Error {
 
 let client: Promise<SupabaseClient> | null = null;
 
+/** Whether the admin server has "Continue with Google" switched on. Known once getSupabase() is ready. */
+let googleSignIn = false;
+export const isGoogleSignInOn = () => googleSignIn;
+
 /** The Supabase client. Its public settings come from the admin server, so nothing is hard-coded here. */
 export function getSupabase(): Promise<SupabaseClient> {
   client ??= fetch(`${ADMIN_URL}/api/public-config`)
@@ -34,8 +38,9 @@ export function getSupabase(): Promise<SupabaseClient> {
       if (!r.ok) throw new Error(`Couldn’t reach the scheduling server (${r.status}).`);
       return r.json();
     })
-    .then((cfg: { supabaseUrl: string; supabasePublishableKey: string }) => {
+    .then((cfg: { supabaseUrl: string; supabasePublishableKey: string; googleSignIn?: boolean }) => {
       if (!cfg.supabaseUrl || !cfg.supabasePublishableKey) throw new Error('Sign-in isn’t set up on the scheduling server yet.');
+      googleSignIn = cfg.googleSignIn === true;
       return createClient(cfg.supabaseUrl, cfg.supabasePublishableKey, {
         auth: { persistSession: true, autoRefreshToken: true, storageKey: 'stratos-auth' },
       });
@@ -52,9 +57,26 @@ export async function signIn(email: string, password: string) {
   if (error) throw new AdminApiError(401, error.message === 'Invalid login credentials' ? 'Wrong email or password.' : error.message);
 }
 
+/** Leave for Google; the worker comes back to this site signed in. Only returns if leaving failed. */
+export async function startGoogleSignIn() {
+  const sb = await getSupabase();
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: 'google',
+    // Always ask which Google account: it has to be the email the manager invited.
+    options: { redirectTo: `${window.location.origin}/`, queryParams: { prompt: 'select_account' } },
+  });
+  if (error) throw new Error('Couldn’t open Google. Please try again, or use your email and password.');
+}
+
 export async function signOut() {
   const sb = await getSupabase();
   await sb.auth.signOut();
+}
+
+/** Forget a sign-in this app can't use, on this site only: an admin who tried it stays signed in to the dashboard. */
+export async function dropSignIn() {
+  const sb = await getSupabase();
+  await sb.auth.signOut({ scope: 'local' });
 }
 
 async function token(): Promise<string | null> {
@@ -95,10 +117,15 @@ export interface Me {
   weekStartsOn?: number;
 }
 
+/** Naming the email makes it clear when someone picked the wrong Google account. */
+export function notInTeamMessage(email?: string): string {
+  return `${email || 'This account'} isn’t part of a team yet. Sign in with the email your manager invited you with, or ask them for an invitation.`;
+}
+
 /** The signed-in worker, or an error that explains why this account can't use the app. */
 export async function fetchMe(): Promise<Me> {
-  const { user } = await call<{ user: Me | null }>('/auth/me');
-  if (!user) throw new AdminApiError(403, 'This account isn’t part of a business yet. Ask your manager for an invitation.');
+  const { user, email } = await call<{ user: Me | null; email?: string }>('/auth/me');
+  if (!user) throw new AdminApiError(403, notInTeamMessage(email));
   if (!user.workerId) throw new AdminApiError(403, 'This is an admin account. Sign in with your worker account, or use the admin dashboard.');
   return user;
 }

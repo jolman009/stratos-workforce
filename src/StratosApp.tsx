@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { fetchMe, getSupabase, signIn, signOut, type Me } from './api/admin';
+import { AdminApiError, dropSignIn, fetchMe, getSupabase, isGoogleSignInOn, signIn, signOut, startGoogleSignIn, type Me } from './api/admin';
+import { readGoogleReturn } from './lib/googleSignIn';
 import { useFeedback } from './lib/feedback';
 import { useLiveSync } from './lib/useLiveSync';
 import { useScreen } from './lib/useScreen';
@@ -26,6 +27,10 @@ import { TimeOffScreen } from './features/time-off/TimeOffScreen';
 import { useTimeOff } from './features/time-off/useTimeOff';
 import { Notification, Screen } from './types';
 
+/** Back from Google? Read once as the page loads, before supabase-js and the screen name use the address. */
+const googleReturn = readGoogleReturn(window.location.href);
+if (googleReturn.cleanUrl) window.history.replaceState(window.history.state, '', googleReturn.cleanUrl);
+
 /**
  * The app shell: who is signed in, which screen is showing, and keeping data fresh.
  * Each feature (clock, schedule, shift changes, time off, alerts, profile) keeps its own data and actions
@@ -35,8 +40,9 @@ export default function StratosApp() {
   // Signed in = a Supabase session for a worker account in the admin dashboard (checked on load).
   const [me, setMe] = useState<Me | null>(null);
   const isAuthenticated = me !== null;
-  const [loginError, setLoginError] = useState('');
-  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [loginError, setLoginError] = useState(googleReturn.error);
+  const [isSigningIn, setIsSigningIn] = useState(googleReturn.signedIn);
+  const [googleOn, setGoogleOn] = useState(false);
 
   const { currentScreen, navigateTo } = useScreen(isAuthenticated);
   const feedback = useFeedback();
@@ -69,11 +75,17 @@ export default function StratosApp() {
     let isActive = true;
     getSupabase()
       .then(async (sb) => {
+        if (isActive) setGoogleOn(isGoogleSignInOn());
         const { data } = await sb.auth.getSession();
         if (data.session && isActive) await loadWorker();
       })
-      .catch((error) => {
+      .catch(async (error) => {
+        // Signed in, but not a worker here (e.g. the wrong Google account): sign out so they can try another.
+        if (error instanceof AdminApiError && error.status === 403) await dropSignIn().catch(() => {});
         if (isActive) setLoginError(error instanceof Error ? error.message : 'Could not reach the scheduling server.');
+      })
+      .finally(() => {
+        if (isActive) setIsSigningIn(false);
       });
     return () => {
       isActive = false;
@@ -115,13 +127,34 @@ export default function StratosApp() {
       navigateTo('dashboard');
     } catch (error) {
       // Signed in to Supabase but not a worker here (e.g. an admin): don't stay half signed in.
-      await signOut().catch(() => {});
+      await dropSignIn().catch(() => {});
       setMe(null);
       setLoginError(error instanceof Error ? error.message : 'Could not sign in.');
     } finally {
       setIsSigningIn(false);
     }
   };
+
+  /** Go to Google. The page is left behind; it comes back through the check on load above. */
+  const handleGoogleSignIn = async () => {
+    setLoginError('');
+    setIsSigningIn(true);
+    try {
+      await startGoogleSignIn();
+    } catch (error) {
+      setLoginError(error instanceof Error ? error.message : 'Could not open Google.');
+      setIsSigningIn(false);
+    }
+  };
+
+  // Pressing Back at Google can bring this page back exactly as it was left: make the buttons work again.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setIsSigningIn(false);
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
 
   /** Sign out and forget everything about this worker on this device (only dark mode stays). */
   const handleLogout = async () => {
@@ -176,7 +209,7 @@ export default function StratosApp() {
 
   const renderScreen = () => {
     if (!isAuthenticated || currentScreen === 'login') {
-      return <LoginScreen banner={banner} error={loginError} isSigningIn={isSigningIn} onSignIn={handleSignIn} />;
+      return <LoginScreen banner={banner} error={loginError} isSigningIn={isSigningIn} onSignIn={handleSignIn} onGoogleSignIn={googleOn ? handleGoogleSignIn : undefined} />;
     }
 
     const shared = { banner, onNavigate: navigateTo, user: profile.user };

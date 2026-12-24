@@ -30,6 +30,7 @@ Sign-in, shifts, clocking in/out, time off, alerts and profile come from the adm
 
 - `VITE_ADMIN_API_URL` points at the admin site (default `https://schedule-me-now.vercel.app`).
 - The admin server's `CORS_ORIGIN` must include this app's address, e.g. `https://stratos-workforce.vercel.app`.
+- **Continue with Google** shows when the admin server has `GOOGLE_SIGN_IN=true`. This site's address must also be in Supabase's Redirect URLs (setup steps are in the admin README, step 6).
 - The clock time is always the server's, never the phone's.
 - Time off requests go to the admin dashboard's **Time off** page for approval; the worker gets an alert with the decision.
 - Alerts (shift changes, open shifts, time-off decisions) and the profile (phone number, notifications switch) come from the admin dashboard.
